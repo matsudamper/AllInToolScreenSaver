@@ -8,7 +8,7 @@ plugins {
 
 android {
     namespace = "net.matsudamper.allintoolscreensaver"
-    compileSdkVersion("android-37.0")
+    compileSdkVersion("android-37.1")
 
     defaultConfig {
         applicationId = "net.matsudamper.allintoolscreensaver"
