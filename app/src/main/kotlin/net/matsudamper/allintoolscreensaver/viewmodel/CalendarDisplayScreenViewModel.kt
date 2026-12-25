@@ -50,6 +50,7 @@ class CalendarDisplayScreenViewModel(
     private val viewModelStateFlow = MutableStateFlow(
         ViewModelState(
             lastInteractionTime = Instant.now(clock),
+            displayDate = LocalDate.now(clock),
         ),
     )
 
@@ -97,8 +98,8 @@ class CalendarDisplayScreenViewModel(
                             events = viewModelState.events.filterIsInstance<CalendarRepository.CalendarEvent.Time>()
                                 .map { event ->
                                     CalendarLayoutUiState.Event.Time(
-                                        startTime = LocalTime.ofInstant(event.startTime, ZoneId.systemDefault()),
-                                        endTime = LocalTime.ofInstant(event.endTime, ZoneId.systemDefault()),
+                                        startTime = event.startTime.toLocalTimeWithin(viewModelState.displayDate),
+                                        endTime = event.endTime.toLocalTimeWithin(viewModelState.displayDate),
                                         title = event.title,
                                         displayTime = createDisplayTime(event.startTime, event.endTime),
                                         color = Color(event.color),
@@ -148,6 +149,15 @@ class CalendarDisplayScreenViewModel(
         }
     }.asStateFlow()
 
+    private fun Instant.toLocalTimeWithin(date: LocalDate): LocalTime {
+        val dateTime = LocalDateTime.ofInstant(this, ZoneId.systemDefault())
+        return when {
+            dateTime.toLocalDate() < date -> LocalTime.MIN
+            dateTime.toLocalDate() > date -> LocalTime.MAX
+            else -> dateTime.toLocalTime()
+        }
+    }
+
     private fun createDisplayTime(start: Instant, end: Instant): String {
         val startTime = LocalTime.ofInstant(start, ZoneId.systemDefault())
         val endTime = LocalTime.ofInstant(end, ZoneId.systemDefault())
@@ -168,6 +178,7 @@ class CalendarDisplayScreenViewModel(
                 viewModelStateFlow.update { state ->
                     state.copy(
                         events = events,
+                        displayDate = today,
                     )
                 }
             }
@@ -230,6 +241,7 @@ class CalendarDisplayScreenViewModel(
     private data class ViewModelState(
         val events: List<CalendarRepository.CalendarEvent> = listOf(),
         val lastInteractionTime: Instant,
+        val displayDate: LocalDate,
         val alertEnabled: Boolean = false,
         val alertCalendarIds: List<Long> = listOf(),
     )
