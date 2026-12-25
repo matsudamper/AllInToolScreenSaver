@@ -9,14 +9,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.height
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.io.PlatformTestStorageRegistry
 import java.time.Clock
 import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.ZoneId
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.channels.Channel
@@ -29,6 +32,7 @@ import net.matsudamper.allintoolscreensaver.ui.calendar.CalendarDisplayScreenUiS
 import net.matsudamper.allintoolscreensaver.ui.calendar.CalendarLayoutUiState
 import net.matsudamper.allintoolscreensaver.ui.calendar.previewCalendarLayoutClock
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -183,6 +187,62 @@ class CalendarDisplayScreenTest {
         assert(!isOverlapping) {
             "イベントが重複して表示されています。会議A: $event1Bounds, 会議B: $event2Bounds"
         }
+    }
+
+    @Test(timeout = 10_000L)
+    fun `24時に終わる1時間の予定が1時間分の高さで表示される`() = runAndCaptureScreen(filename = "event_until_end_of_day") {
+        composeTestRule.setContent {
+            CalendarDisplayScreen(
+                uiState = CalendarDisplayScreenUiState(
+                    calendarUiState = CalendarLayoutUiState(
+                        events = listOf(
+                            createTimeEvent(title = "23時まで", startTime = LocalTime.of(22, 0), endTime = LocalTime.of(23, 0)),
+                            createTimeEvent(title = "24時まで", startTime = LocalTime.of(23, 0), endTime = LocalTime.MAX),
+                        ),
+                        allDayEvents = listOf(),
+                    ),
+                    alertEnabled = false,
+                    operationFlow = Channel(Channel.UNLIMITED),
+                    listener = object : CalendarDisplayScreenUiState.Listener {
+                        override suspend fun onStart() = Unit
+                        override fun onInteraction() = Unit
+                        override fun onAlertEnabledChanged(enabled: Boolean) = Unit
+                    },
+                ),
+                clock = previewCalendarLayoutClock,
+                contentWindowInsets = WindowInsets(),
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
+        val untilElevenBounds = composeTestRule.waitUntilExactlyOne(
+            matcher = hasText("23時まで"),
+            timeout = 5.seconds,
+        ).getUnclippedBoundsInRoot()
+        val untilMidnightBounds = composeTestRule.waitUntilExactlyOne(
+            matcher = hasText("24時まで"),
+            timeout = 5.seconds,
+        ).getUnclippedBoundsInRoot()
+
+        assertEquals(untilElevenBounds.height.value, untilMidnightBounds.height.value, 1f)
+    }
+
+    private fun createTimeEvent(
+        title: String,
+        startTime: LocalTime,
+        endTime: LocalTime,
+    ): CalendarLayoutUiState.Event.Time {
+        return CalendarLayoutUiState.Event.Time(
+            startTime = startTime,
+            endTime = endTime,
+            title = title,
+            displayTime = "",
+            description = null,
+            color = Color.Red,
+            isBorderDisplayType = false,
+            hasTextDecoration = false,
+            alertType = CalendarLayoutUiState.Event.AlertType.NONE,
+        )
     }
 
     private fun runAndCaptureScreen(

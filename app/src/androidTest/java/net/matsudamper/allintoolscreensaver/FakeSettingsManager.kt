@@ -6,6 +6,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import net.matsudamper.allintoolscreensaver.feature.setting.SettingsRepository
 
 class FakeSettingsManager : SettingsRepository {
@@ -16,7 +17,11 @@ class FakeSettingsManager : SettingsRepository {
     private val notificationDisplayDurationFlow = MutableStateFlow<Duration>(5.seconds)
     private var imageDirectoryUri: Uri? = null
 
-    override val settingsFlow: Flow<Settings> = MutableStateFlow(Settings.getDefaultInstance())
+    override val settingsFlow: Flow<Settings> = selectedCalendarIdsFlow.map { calendarIds ->
+        Settings.newBuilder()
+            .addAllSelectedCalendarIds(calendarIds)
+            .build()
+    }
 
     fun setSelectedCalendarIds(calendarIds: List<Long>) {
         selectedCalendarIdsFlow.value = calendarIds
