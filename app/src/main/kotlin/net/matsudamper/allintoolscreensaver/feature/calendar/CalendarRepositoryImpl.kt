@@ -136,7 +136,6 @@ class CalendarRepositoryImpl(private val context: Context) : CalendarRepository 
 
             val selection = listOf(
                 "${CalendarContract.Events.CALENDAR_ID} IN (${calendarIds.joinToString(",")})",
-                "(${CalendarContract.Events.ALL_DAY} = 0) OR (${CalendarContract.Events.ALL_DAY} = 1 AND ${CalendarContract.Events.DTSTART} = ${minDayStartUTC.toEpochMilli()})",
                 "${CalendarContract.Events.DTSTART} < ${endTime.toEpochMilli()}",
             ).joinToString(" AND ") { "($it) " }
 
@@ -151,22 +150,20 @@ class CalendarRepositoryImpl(private val context: Context) : CalendarRepository 
                 null,
             ) ?: return@withContext listOf()
 
-            collectCalendarEvent(cursor).filter { event ->
-                when (event) {
-                    is CalendarRepository.CalendarEvent.AllDay -> true
-
-                    is CalendarRepository.CalendarEvent.Time -> {
-                        val startsInRange = event.startTime >= startTime && event.startTime < endTime
-                        val continuesIntoRange = event.startTime < startTime && event.endTime > startTime
-                        startsInRange || continuesIntoRange
-                    }
-                }
-            }
+            collectCalendarEvent(
+                cursor = cursor,
+                startTime = startTime,
+                endTime = endTime,
+                allDayStartUTC = minDayStartUTC,
+            )
         }
     }
 
     private fun collectCalendarEvent(
         cursor: Cursor,
+        startTime: Instant,
+        endTime: Instant,
+        allDayStartUTC: Instant,
     ): MutableList<CalendarRepository.CalendarEvent> {
         val events = mutableListOf<CalendarRepository.CalendarEvent>()
         cursor.use { c ->
@@ -175,9 +172,21 @@ class CalendarRepositoryImpl(private val context: Context) : CalendarRepository 
                 val calendarId = c.getLong(c.getColumnIndexOrThrow(CalendarContract.Instances.CALENDAR_ID))
                 val title = c.getString(c.getColumnIndexOrThrow(CalendarContract.Events.TITLE)).orEmpty()
                 val description = c.getString(c.getColumnIndexOrThrow(CalendarContract.Events.DESCRIPTION))
-                val eventStartTime = c.getLong(c.getColumnIndexOrThrow(CalendarContract.Instances.BEGIN))
-                val eventEndTime = c.getLong(c.getColumnIndexOrThrow(CalendarContract.Instances.END))
+                val eventStartTime = Instant.ofEpochMilli(c.getLong(c.getColumnIndexOrThrow(CalendarContract.Instances.BEGIN)))
+                val eventEndTime = Instant.ofEpochMilli(c.getLong(c.getColumnIndexOrThrow(CalendarContract.Instances.END)))
                 val allDay = c.getInt(c.getColumnIndexOrThrow(CalendarContract.Events.ALL_DAY)) == 1
+                val isInRange = if (allDay) {
+                    eventStartTime <= allDayStartUTC && eventEndTime > allDayStartUTC
+                } else {
+                    isTimeEventInRange(
+                        eventStartTime = eventStartTime,
+                        eventEndTime = eventEndTime,
+                        startTime = startTime,
+                        endTime = endTime,
+                    )
+                }
+                if (!isInRange) continue
+
                 val color = run {
                     val eventColorIndex = c.getColumnIndexOrThrow(CalendarContract.Instances.EVENT_COLOR)
                     val calendarColorIndex = c.getColumnIndexOrThrow(CalendarContract.Instances.CALENDAR_COLOR)
@@ -218,8 +227,8 @@ class CalendarRepositoryImpl(private val context: Context) : CalendarRepository 
                             calendarId = calendarId,
                             title = title,
                             description = description,
-                            startTime = Instant.ofEpochMilli(eventStartTime),
-                            endTime = Instant.ofEpochMilli(eventEndTime),
+                            startTime = eventStartTime,
+                            endTime = eventEndTime,
                             color = color,
                             attendeeStatus = attendeeStatus,
                             hasAlarm = hasAlarm,
@@ -229,5 +238,16 @@ class CalendarRepositoryImpl(private val context: Context) : CalendarRepository 
             }
         }
         return events
+    }
+
+    private fun isTimeEventInRange(
+        eventStartTime: Instant,
+        eventEndTime: Instant,
+        startTime: Instant,
+        endTime: Instant,
+    ): Boolean {
+        val startsInRange = eventStartTime >= startTime && eventStartTime < endTime
+        val continuesIntoRange = eventStartTime < startTime && eventEndTime > startTime
+        return startsInRange || continuesIntoRange
     }
 }
