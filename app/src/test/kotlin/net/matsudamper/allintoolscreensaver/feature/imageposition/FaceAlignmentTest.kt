@@ -30,11 +30,12 @@ class FaceAlignmentTest {
     }
 
     @Test
-    fun 収まらないなら最も大きい顔に合わせる() {
-        assertEquals(
-            IntOffset(x = 0, y = -115),
-            align(face(top = 0f, bottom = 0.05f), face(top = 0.6f, bottom = 0.8f)),
-        )
+    fun 収まらないならいずれか1つの顔をランダムに選ぶ() {
+        val faces = arrayOf(face(top = 0.1f, bottom = 0.3f), face(top = 0.6f, bottom = 0.8f))
+
+        val offsets = List(100) { align(*faces) }.toSet()
+
+        assertEquals(setOf(IntOffset(x = 0, y = -15), IntOffset(x = 0, y = -115)), offsets)
     }
 
     @Test
@@ -43,7 +44,7 @@ class FaceAlignmentTest {
     }
 
     private fun align(vararg faces: NormalizedRect): IntOffset {
-        return FaceAlignment(faces.toList()).align(
+        return FaceAlignment.createWithRandomFocus(faces.toList()).align(
             size = imageSize,
             space = space,
             layoutDirection = LayoutDirection.Ltr,

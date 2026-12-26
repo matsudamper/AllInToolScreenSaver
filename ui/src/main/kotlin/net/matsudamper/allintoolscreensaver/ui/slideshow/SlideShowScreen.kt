@@ -102,6 +102,7 @@ fun SlideShowScreen(
             key = { index -> uiState.pagerItems[index].id },
         ) { page ->
             val item = uiState.pagerItems[page]
+            val alignment = remember(item.alignmentProvider) { item.alignmentProvider.createAlignment() }
 
             Box(
                 modifier = Modifier.fillMaxSize(),
@@ -120,7 +121,7 @@ fun SlideShowScreen(
                             contentDescription = null,
                             modifier = Modifier.fillMaxSize(),
                             contentScale = ContentScale.Crop,
-                            alignment = item.alignment,
+                            alignment = alignment,
                         )
                     }
                 }
@@ -142,7 +143,9 @@ private fun Preview() {
                     PagerItem(
                         id = index.toString(),
                         imageUri = null,
-                        alignment = Alignment.Center,
+                        alignmentProvider = object : PagerItem.AlignmentProvider {
+                            override fun createAlignment() = Alignment.Center
+                        },
                     )
                 },
                 imageSwitchIntervalSeconds = 10,

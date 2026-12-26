@@ -27,6 +27,7 @@ import net.matsudamper.allintoolscreensaver.feature.imageposition.AnimeFaceModel
 import net.matsudamper.allintoolscreensaver.feature.imageposition.FaceAlignment
 import net.matsudamper.allintoolscreensaver.feature.imageposition.FaceDetectionModel
 import net.matsudamper.allintoolscreensaver.feature.imageposition.ImagePositionInspector
+import net.matsudamper.allintoolscreensaver.feature.imageposition.NormalizedRect
 import net.matsudamper.allintoolscreensaver.feature.setting.SettingsRepository
 import net.matsudamper.allintoolscreensaver.ui.slideshow.PagerItem
 import net.matsudamper.allintoolscreensaver.ui.slideshow.SlideshowUiState
@@ -116,7 +117,7 @@ class SlideshowScreenViewModel(
                 viewModelStateFlow.update { viewModelState ->
                     viewModelState.copy(
                         faceDetectionModel = model,
-                        faceAlignmentCache = mapOf(),
+                        detectedFacesCache = mapOf(),
                     )
                 }
             }
@@ -126,11 +127,11 @@ class SlideshowScreenViewModel(
     private fun createPagerItems(viewModelState: ViewModelState): List<PagerItem> {
         if (viewModelState.images.isEmpty()) {
             return listOf(
-                PagerItem(id = "left2", imageUri = null, alignment = Alignment.Center),
-                PagerItem(id = "left1", imageUri = null, alignment = Alignment.Center),
-                PagerItem(id = "center", imageUri = null, alignment = Alignment.Center),
-                PagerItem(id = "right1", imageUri = null, alignment = Alignment.Center),
-                PagerItem(id = "right2", imageUri = null, alignment = Alignment.Center),
+                PagerItem(id = "left2", imageUri = null, alignmentProvider = FaceAlignmentProvider(listOf())),
+                PagerItem(id = "left1", imageUri = null, alignmentProvider = FaceAlignmentProvider(listOf())),
+                PagerItem(id = "center", imageUri = null, alignmentProvider = FaceAlignmentProvider(listOf())),
+                PagerItem(id = "right1", imageUri = null, alignmentProvider = FaceAlignmentProvider(listOf())),
+                PagerItem(id = "right2", imageUri = null, alignmentProvider = FaceAlignmentProvider(listOf())),
             )
         }
 
@@ -145,7 +146,9 @@ class SlideshowScreenViewModel(
             PagerItem(
                 id = index.toString(),
                 imageUri = uri,
-                alignment = viewModelState.faceAlignmentCache[uri] ?: Alignment.Center,
+                alignmentProvider = FaceAlignmentProvider(
+                    faces = viewModelState.detectedFacesCache[uri].orEmpty(),
+                ),
             )
         }
     }
@@ -157,7 +160,7 @@ class SlideshowScreenViewModel(
                 uris.forEach { uri ->
                     val viewModelState = viewModelStateFlow.value
                     val model = viewModelState.faceDetectionModel
-                    if (model == null || viewModelState.faceAlignmentCache.containsKey(uri)) return@forEach
+                    if (model == null || viewModelState.detectedFacesCache.containsKey(uri)) return@forEach
                     val animeModelState = animeFaceModelRepository.stateFlow.value
                     val faces = imagePositionInspector.detectFaces(
                         uri = uri,
@@ -167,7 +170,7 @@ class SlideshowScreenViewModel(
                     viewModelStateFlow.update {
                         if (it.faceDetectionModel == model) {
                             it.copy(
-                                faceAlignmentCache = it.faceAlignmentCache.plus(uri to FaceAlignment(faces)),
+                                detectedFacesCache = it.detectedFacesCache.plus(uri to faces),
                             )
                         } else {
                             it
@@ -269,6 +272,12 @@ class SlideshowScreenViewModel(
         )
     }
 
+    private data class FaceAlignmentProvider(
+        private val faces: List<NormalizedRect>,
+    ) : PagerItem.AlignmentProvider {
+        override fun createAlignment(): Alignment = FaceAlignment.createWithRandomFocus(faces)
+    }
+
     data class ViewModelState(
         val images: List<Uri> = listOf(),
         val imagesShuffledIndex: List<Int> = listOf(),
@@ -277,7 +286,7 @@ class SlideshowScreenViewModel(
         val isLoading: Boolean = true,
         val imageSwitchIntervalSeconds: Int? = null,
         val faceDetectionModel: FaceDetectionModel? = null,
-        val faceAlignmentCache: Map<Uri, Alignment> = mapOf(),
+        val detectedFacesCache: Map<Uri, List<NormalizedRect>> = mapOf(),
     ) {
         fun getPagerImage(index: Int): Uri {
             return images[imagesShuffledIndex[index.mod(imagesShuffledIndex.size)]]
