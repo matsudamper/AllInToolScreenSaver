@@ -27,6 +27,7 @@ import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import net.matsudamper.allintoolscreensaver.adapter.CalendarDisplayScreenAdapter
 import net.matsudamper.allintoolscreensaver.adapter.CalendarSelectionScreenAdapter
+import net.matsudamper.allintoolscreensaver.adapter.ImagePositionScreenAdapter
 import net.matsudamper.allintoolscreensaver.adapter.MainScreenAdapter
 import net.matsudamper.allintoolscreensaver.adapter.NotificationAdapter
 import net.matsudamper.allintoolscreensaver.adapter.SlideShowScreenAdapter
@@ -131,6 +132,13 @@ class MainActivity : ComponentActivity() {
                         metadata = CustomTwoPaneSceneStrategy.extendPane(),
                     ) { _ ->
                         SlideShowScreenAdapter()
+                    }
+                    entry<NavKeys.ImagePositionInspection>(
+                        metadata = CustomTwoPaneSceneStrategy.extendPane(),
+                    ) { _ ->
+                        ImagePositionScreenAdapter(
+                            backStack = backStack,
+                        )
                     }
                     entry<NavKeys.NotificationPreview>(
                         metadata = CustomTwoPaneSceneStrategy.extendPane(),

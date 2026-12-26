@@ -20,5 +20,8 @@ object NavKeys {
     data object SlideShowPreview : NavKey
 
     @Serializable
+    data object ImagePositionInspection : NavKey
+
+    @Serializable
     data object NotificationPreview : NavKey
 }

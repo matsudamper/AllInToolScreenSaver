@@ -50,6 +50,7 @@ fun MainScreen(
     onAlertCalendarSelect: () -> Unit,
     onCalendarPreview: () -> Unit,
     onSlideShowPreview: () -> Unit,
+    onImagePositionInspection: () -> Unit,
     onNotificationPreview: () -> Unit,
     onOpenDreamSettings: () -> Unit,
     onRequestOverlayPermission: () -> Unit,
@@ -92,6 +93,7 @@ fun MainScreen(
                     onClickSelection = onDirectorySelect,
                     onImageSwitchIntervalChange = onImageSwitchIntervalChange,
                     onSlideShowPreview = onSlideShowPreview,
+                    onImagePositionInspection = onImagePositionInspection,
                 )
             }
 
@@ -229,6 +231,7 @@ private fun ScreenSaverSection(
     onClickSelection: () -> Unit,
     onImageSwitchIntervalChange: (Int) -> Unit,
     onSlideShowPreview: () -> Unit,
+    onImagePositionInspection: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Section(
@@ -285,6 +288,26 @@ private fun ScreenSaverSection(
                     text = "プレビュー",
                     style = MaterialTheme.typography.titleMedium,
                 )
+            },
+            { paddingValues ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clickable {
+                            onImagePositionInspection()
+                        }
+                        .padding(paddingValues),
+                ) {
+                    Text(
+                        text = "表示位置の判定を確認",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "モデルのダウンロードと、判定結果の比較",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
             },
         ),
     )
@@ -553,6 +576,7 @@ private fun Preview() {
                     override fun onNavigateToAlertCalendarSelection() = Unit
                     override fun onNavigateToCalendarDisplay() = Unit
                     override fun onNavigateToSlideShowPreview() = Unit
+                    override fun onNavigateToImagePositionInspection() = Unit
                     override fun onNavigateToNotificationPreview() = Unit
                     override fun onRequestOverlayPermission() = Unit
                     override fun updatePermissions(calendar: Boolean?, overlay: Boolean?) = Unit
@@ -566,6 +590,7 @@ private fun Preview() {
             onAlertCalendarSelect = {},
             onCalendarPreview = {},
             onSlideShowPreview = {},
+            onImagePositionInspection = {},
             onNotificationPreview = {},
             onOpenDreamSettings = {},
             onRequestOverlayPermission = {},

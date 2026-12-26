@@ -28,6 +28,7 @@ lifecycleViewmodelNav3 = "2.11.1"
 kotlinxSerializationCore = "1.13.0"
 material3Adaptive = "1.3.0"
 mlkitFaceDetection = "16.1.7"
+onnxruntime = "1.32.0"
 
 [plugins]
 androidApplication = { id = "com.android.application", version.ref = "agp" }
@@ -79,3 +80,4 @@ androidxLifecycleViewmodelNavigation3 = { module = "androidx.lifecycle:lifecycle
 kotlinxSerializationCore = { module = "org.jetbrains.kotlinx:kotlinx-serialization-core", version.ref = "kotlinxSerializationCore" }
 androidxMaterial3AdaptiveNavigation3 = { module = "androidx.compose.material3.adaptive:adaptive-navigation3", version.ref = "material3Adaptive" }
 mlkitFaceDetection = { module = "com.google.mlkit:face-detection", version.ref = "mlkitFaceDetection" }
+onnxruntimeAndroid = { module = "com.microsoft.onnxruntime:onnxruntime-android", version.ref = "onnxruntime" }

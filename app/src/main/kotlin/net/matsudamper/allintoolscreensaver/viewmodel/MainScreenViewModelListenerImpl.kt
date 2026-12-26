@@ -63,6 +63,10 @@ class MainScreenViewModelListenerImpl(
         backStack.addLast(NavKeys.SlideShowPreview)
     }
 
+    override fun onNavigateToImagePositionInspection() {
+        backStack.addLast(NavKeys.ImagePositionInspection)
+    }
+
     override fun onNavigateToNotificationPreview() {
         backStack.addLast(NavKeys.NotificationPreview)
     }
