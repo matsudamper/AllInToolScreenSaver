@@ -18,6 +18,7 @@ data class MainScreenUiState(
         fun onImageSwitchIntervalChanged(seconds: Int)
         fun onNotificationDisplayDurationChanged(duration: Duration)
         fun onOpenDreamSettings()
+        fun onOpenReleases()
         fun onNavigateToCalendarSelection()
         fun onNavigateToAlertCalendarSelection()
         fun onNavigateToCalendarDisplay()

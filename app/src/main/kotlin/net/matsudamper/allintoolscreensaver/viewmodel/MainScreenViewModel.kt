@@ -123,6 +123,14 @@ class MainScreenViewModel(
             }
         }
 
+        override fun onOpenReleases() {
+            viewModelScope.launch {
+                eventSender.send {
+                    it.onOpenReleases()
+                }
+            }
+        }
+
         override fun onNavigateToCalendarSelection() {
             viewModelScope.launch {
                 eventSender.send {
@@ -357,6 +365,7 @@ class MainScreenViewModel(
     interface Listener {
         fun onDirectorySelected(uri: Uri)
         fun onOpenDreamSettings()
+        fun onOpenReleases()
         fun checkCalendarPermission(): Boolean
         suspend fun loadAvailableCalendars(): List<CalendarRepository.CalendarInfo>
         fun onNavigateToCalendarSelection()
