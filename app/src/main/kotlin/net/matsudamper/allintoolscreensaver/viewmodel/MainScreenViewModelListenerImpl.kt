@@ -59,23 +59,27 @@ class MainScreenViewModelListenerImpl(
     }
 
     override fun onNavigateToCalendarSelection() {
-        backStack.addLast(NavKeys.CalendarSelection)
+        showDetail(NavKeys.CalendarSelection)
     }
 
     override fun onNavigateToCalendarDisplay() {
-        backStack.addLast(NavKeys.CalendarDisplay)
+        showDetail(NavKeys.CalendarDisplay)
     }
 
     override fun onNavigateToSlideShowPreview() {
-        backStack.addLast(NavKeys.SlideShowPreview)
+        showDetail(NavKeys.SlideShowPreview)
+    }
+
+    override fun onNavigateToFaceDetectionModel() {
+        showDetail(NavKeys.FaceDetectionModel)
     }
 
     override fun onNavigateToNotificationPreview() {
-        backStack.addLast(NavKeys.NotificationPreview)
+        showDetail(NavKeys.NotificationPreview)
     }
 
     override fun onNavigateToAlertCalendarSelection() {
-        backStack.addLast(NavKeys.AlertCalendarSelection)
+        showDetail(NavKeys.AlertCalendarSelection)
     }
 
     override fun checkOverlayPermission(): Boolean {
@@ -154,6 +158,12 @@ class MainScreenViewModelListenerImpl(
                 ) as ActivityResultRequest<Any, Any>,
             )
         }
+    }
+
+    /** 2画面表示では設定画面が常に操作できるため、開いている詳細を積み重ねずに置き換える */
+    private fun showDetail(key: NavKey) {
+        backStack.retainAll { it == NavKeys.Main }
+        backStack.add(key)
     }
 
     companion object {

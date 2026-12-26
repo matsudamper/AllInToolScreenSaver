@@ -140,6 +140,7 @@ dependencies {
     implementation(libs.androidxMaterial3AdaptiveNavigation3)
 
     implementation(libs.mlkitFaceDetection)
+    implementation(libs.onnxruntimeAndroid)
 
     testImplementation(libs.junit4)
 
