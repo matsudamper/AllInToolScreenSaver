@@ -40,6 +40,13 @@ class MainScreenViewModelListenerImpl(
         application.startActivity(intent)
     }
 
+    override fun onOpenReleases() {
+        val intent = Intent(Intent.ACTION_VIEW, GITHUB_RELEASES_URL.toUri()).also { intent ->
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        application.startActivity(intent)
+    }
+
     override fun checkCalendarPermission(): Boolean {
         return ContextCompat.checkSelfPermission(
             application,
@@ -157,5 +164,9 @@ class MainScreenViewModelListenerImpl(
     private fun showDetail(key: NavKey) {
         backStack.retainAll { it == NavKeys.Main }
         backStack.add(key)
+    }
+
+    companion object {
+        private const val GITHUB_RELEASES_URL = "https://github.com/matsudamper/AllInToolScreenSaver/releases"
     }
 }

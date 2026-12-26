@@ -142,6 +142,32 @@ fun MainScreen(
                     ),
                 )
             }
+
+            item {
+                Section(
+                    modifier = Modifier.fillMaxWidth(),
+                    title = "リリース",
+                    contents = listOf(
+                        { contentPadding ->
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clickable {
+                                        uiState.listener.onOpenReleases()
+                                    }
+                                    .padding(contentPadding),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                Text(
+                                    textAlign = TextAlign.Center,
+                                    text = "GitHub Releases を開く",
+                                    style = MaterialTheme.typography.titleMedium,
+                                )
+                            }
+                        },
+                    ),
+                )
+            }
         }
     }
 }
@@ -572,6 +598,7 @@ private fun Preview() {
                     override fun onImageSwitchIntervalChanged(seconds: Int) = Unit
                     override fun onNotificationDisplayDurationChanged(duration: kotlin.time.Duration) = Unit
                     override fun onOpenDreamSettings() = Unit
+                    override fun onOpenReleases() = Unit
                     override fun onNavigateToCalendarSelection() = Unit
                     override fun onNavigateToAlertCalendarSelection() = Unit
                     override fun onNavigateToCalendarDisplay() = Unit
