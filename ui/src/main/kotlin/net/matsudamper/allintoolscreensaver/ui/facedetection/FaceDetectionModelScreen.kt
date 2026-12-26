@@ -186,7 +186,7 @@ private fun Preview() {
                         statusText = "組み込み",
                         isSelected = true,
                         radioButtonEnabled = true,
-                        actions = listOf(createAction("概要")),
+                        actions = listOf(createAction("詳細")),
                         listener = modelListener,
                     ),
                     FaceDetectionModelScreenUiState.Model(
@@ -195,7 +195,7 @@ private fun Preview() {
                         isSelected = false,
                         radioButtonEnabled = false,
                         listener = modelListener,
-                        actions = listOf("概要", "ダウンロード").map(::createAction),
+                        actions = listOf("詳細", "ダウンロード").map(::createAction),
                     ),
                 ),
                 deleteDialog = null,

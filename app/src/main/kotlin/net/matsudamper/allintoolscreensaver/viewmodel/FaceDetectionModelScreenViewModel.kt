@@ -87,7 +87,7 @@ class FaceDetectionModelScreenViewModel(
                     statusText = "組み込み",
                     isSelected = selectedModel == FaceDetectionModel.MlKit,
                     radioButtonEnabled = true,
-                    actions = listOf(createOverviewAction(ML_KIT_OVERVIEW_URL)),
+                    actions = listOf(createDetailAction(ML_KIT_DETAIL_URL)),
                     listener = createModelListener(FaceDetectionModel.MlKit),
                 ),
                 createDownloadableModel(
@@ -124,7 +124,7 @@ class FaceDetectionModelScreenViewModel(
             radioButtonEnabled = state is AnimeFaceModelRepository.State.Downloaded,
             listener = createModelListener(FaceDetectionModel.AnimeFace),
             actions = listOf(
-                createOverviewAction(AnimeFaceModelRepository.MODEL_OVERVIEW_URL),
+                createDetailAction(AnimeFaceModelRepository.MODEL_DETAIL_URL),
                 when (state) {
                     AnimeFaceModelRepository.State.NotDownloaded -> createAction(text = "ダウンロード", action = ::download)
                     is AnimeFaceModelRepository.State.Downloading -> createAction(text = "キャンセル") { modelJob?.cancel() }
@@ -143,8 +143,8 @@ class FaceDetectionModelScreenViewModel(
         }
     }
 
-    private fun createOverviewAction(url: String): FaceDetectionModelScreenUiState.Action {
-        return createAction(text = "概要") {
+    private fun createDetailAction(url: String): FaceDetectionModelScreenUiState.Action {
+        return createAction(text = "詳細") {
             viewModelScope.launch {
                 eventSender.send { it.onOpenUrl(url) }
             }
@@ -180,6 +180,6 @@ class FaceDetectionModelScreenViewModel(
     }
 
     companion object {
-        private const val ML_KIT_OVERVIEW_URL = "https://developers.google.com/ml-kit/vision/face-detection"
+        private const val ML_KIT_DETAIL_URL = "https://developers.google.com/ml-kit/vision/face-detection"
     }
 }
