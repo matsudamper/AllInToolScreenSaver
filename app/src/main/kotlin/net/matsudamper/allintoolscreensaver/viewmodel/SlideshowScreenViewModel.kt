@@ -15,9 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -86,10 +84,11 @@ class SlideshowScreenViewModel(
             viewModelStateFlow.collectLatest { viewModelState ->
                 uiStateFlow.update { uiState ->
                     uiState.copy(
-                        imageUri = viewModelState.images.getOrNull(
-                            viewModelState.imagesShuffledIndex.getOrNull(viewModelState.currentIndex)
-                                ?: 0,
-                        ),
+                        imageUri = if (viewModelState.images.isEmpty()) {
+                            null
+                        } else {
+                            viewModelState.getPagerImage(viewModelState.currentIndex)
+                        },
                         isLoading = viewModelState.isLoading,
                         pagerItems = createPagerItems(viewModelState),
                         imageSwitchIntervalSeconds = viewModelState.imageSwitchIntervalSeconds
@@ -135,20 +134,16 @@ class SlideshowScreenViewModel(
             )
         }
 
-        val currentIndex = viewModelState.currentIndex
-        val shuffledIndices = viewModelState.imagesShuffledIndex
-
-        val indices = (-2..2).map { offset ->
-            wrapIndex(currentIndex + offset, shuffledIndices.size)
+        val indexedUris = (-2..2).map { offset ->
+            val index = viewModelState.currentIndex + offset
+            index to viewModelState.getPagerImage(index)
         }
 
-        val pagerUris = indices.map { viewModelState.getPagerImage(it) }
+        requestFaceDetection(indexedUris.map { (_, uri) -> uri })
 
-        requestFaceDetection(pagerUris)
-
-        return pagerUris.map { uri ->
+        return indexedUris.map { (index, uri) ->
             PagerItem(
-                id = uri.toString(),
+                id = index.toString(),
                 imageUri = uri,
                 alignment = viewModelState.faceAlignmentCache[uri] ?: Alignment.Center,
             )
@@ -183,17 +178,9 @@ class SlideshowScreenViewModel(
         }
     }
 
-    private fun wrapIndex(index: Int, size: Int): Int {
-        return ((index % size) + size) % size
-    }
-
     private fun moveByOffset(offset: Int) {
         viewModelStateFlow.update { viewModelState ->
-            val newIndex = wrapIndex(
-                viewModelState.currentIndex + offset,
-                viewModelState.imagesShuffledIndex.size,
-            )
-            viewModelState.copy(currentIndex = newIndex)
+            viewModelState.copy(currentIndex = viewModelState.currentIndex + offset)
         }
     }
 
@@ -224,27 +211,35 @@ class SlideshowScreenViewModel(
         }
 
         if (viewModelStateFlow.value.images.isEmpty()) {
-            val uris = imageManager.getImageUrisFromDirectory(directoryUri)
             val firstSize = 10
-            val firstList = uris.take(firstSize).toList()
-            val firstImagesShuffledIndex = firstList.indices.shuffled()
-            viewModelStateFlow.update { viewModelState ->
-                viewModelState.copy(
-                    images = firstList,
-                    imagesShuffledIndex = firstImagesShuffledIndex,
-                    currentIndex = 0,
-                    imagesLastUpdate = Instant.now(clock),
-                    isLoading = false,
-                )
+            val firstImagesShuffledIndex = (0 until firstSize).shuffled()
+            val uris = buildList {
+                imageManager.getImageUrisFromDirectory(directoryUri).collect { uri ->
+                    add(uri)
+                    if (size == firstSize) {
+                        val firstList = toList()
+                        viewModelStateFlow.update { viewModelState ->
+                            viewModelState.copy(
+                                images = firstList,
+                                imagesShuffledIndex = firstImagesShuffledIndex,
+                                currentIndex = 0,
+                                imagesLastUpdate = Instant.now(clock),
+                                isLoading = false,
+                            )
+                        }
+                        updateInMemoryCache()
+                    }
+                }
             }
-            updateInMemoryCache()
 
-            val secondList = uris.drop(firstSize).toList()
             viewModelStateFlow.update { viewModelState ->
                 viewModelState.copy(
-                    images = firstList + secondList,
-                    imagesShuffledIndex = firstImagesShuffledIndex + secondList.indices.shuffled()
-                        .map { firstImagesShuffledIndex.size + it },
+                    images = uris,
+                    imagesShuffledIndex = if (uris.size < firstSize) {
+                        uris.indices.shuffled()
+                    } else {
+                        firstImagesShuffledIndex + (firstSize until uris.size).shuffled()
+                    },
                     imagesLastUpdate = Instant.now(clock),
                     isLoading = false,
                 )
@@ -285,7 +280,7 @@ class SlideshowScreenViewModel(
         val faceAlignmentCache: Map<Uri, Alignment> = mapOf(),
     ) {
         fun getPagerImage(index: Int): Uri {
-            return images[imagesShuffledIndex[index]]
+            return images[imagesShuffledIndex[index.mod(imagesShuffledIndex.size)]]
         }
     }
 
