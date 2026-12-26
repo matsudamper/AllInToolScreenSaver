@@ -4,16 +4,15 @@ import android.net.Uri
 import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import kotlin.time.Duration
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.produceIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -36,27 +35,30 @@ class ImagePositionScreenViewModel(
 
     private val viewModelStateFlow = MutableStateFlow(
         ViewModelState(
-            imageUri = null,
-            inspectingUri = null,
-            isLoading = true,
-            inspection = null,
+            images = listOf(),
             message = "読み込み中",
         ),
     )
 
-    private var modelJob: Job? = null
+    private var directoryObserveJob: Job? = null
+    private var pageJob: Job? = null
     private var inspectionJob: Job? = null
-    private var modelObserveJob: Job? = null
+    private var remainingImages: ReceiveChannel<Uri>? = null
 
     private val listener = object : ImagePositionScreenUiState.Listener {
         override fun onStart() {
-            if (modelObserveJob != null) return
-            showNextImage()
-            modelObserveJob = viewModelScope.launch {
+            if (directoryObserveJob != null) return
+            directoryObserveJob = viewModelScope.launch {
+                settingsRepository.settingsFlow
+                    .map { it.imageDirectoryUri }
+                    .distinctUntilChanged()
+                    .collect { showDirectory(it) }
+            }
+            viewModelScope.launch {
                 modelRepository.stateFlow
                     .map { it is AnimeFaceModelRepository.State.Downloaded }
                     .distinctUntilChanged()
-                    .collect { inspectCurrentImageAgain() }
+                    .collect { inspectAllImagesAgain() }
             }
         }
 
@@ -66,24 +68,8 @@ class ImagePositionScreenViewModel(
             }
         }
 
-        override fun onClickModel() {
-            when (modelRepository.stateFlow.value) {
-                is AnimeFaceModelRepository.State.Downloading -> modelJob?.cancel()
-
-                is AnimeFaceModelRepository.State.Downloaded -> {
-                    modelJob = viewModelScope.launch { modelRepository.delete() }
-                }
-
-                AnimeFaceModelRepository.State.NotDownloaded,
-                AnimeFaceModelRepository.State.Failed,
-                -> {
-                    modelJob = viewModelScope.launch { modelRepository.download() }
-                }
-            }
-        }
-
-        override fun onClickNextImage() {
-            showNextImage()
+        override fun onReachEnd() {
+            loadNextPage()
         }
     }
 
@@ -97,54 +83,79 @@ class ImagePositionScreenViewModel(
         initialValue = createUiState(viewModelStateFlow.value, modelRepository.stateFlow.value),
     )
 
-    private fun showNextImage() {
-        val previousUri = viewModelStateFlow.value.imageUri
+    private fun showDirectory(directoryUri: String) {
+        pageJob?.cancel()
         inspectionJob?.cancel()
-        viewModelStateFlow.update { it.copy(inspectingUri = null, isLoading = true) }
+        remainingImages?.cancel()
+        if (directoryUri.isEmpty()) {
+            remainingImages = null
+            viewModelStateFlow.value = ViewModelState(images = listOf(), message = "表示フォルダを選択してください")
+            return
+        }
+        viewModelStateFlow.value = ViewModelState(images = listOf(), message = "読み込み中")
+        remainingImages = imageManager.getImageUrisFromDirectory(directoryUri.toUri())
+            .produceIn(viewModelScope)
+        loadNextPage()
+    }
+
+    private fun loadNextPage() {
+        val channel = remainingImages
+        if (channel == null || pageJob?.isActive == true) return
+        pageJob = viewModelScope.launch {
+            val uris = channel.consumePage()
+            viewModelStateFlow.update { state ->
+                state.copy(
+                    images = state.images + uris.map { InspectedImage(uri = it, state = InspectionState.Waiting) },
+                    message = "画像がありません",
+                )
+            }
+            if (uris.isNotEmpty()) inspectWaitingImages()
+        }
+    }
+
+    private suspend fun ReceiveChannel<Uri>.consumePage(): List<Uri> {
+        val channel = this
+        return buildList {
+            while (size < PAGE_SIZE) {
+                val uri = channel.receiveCatching().getOrNull() ?: break
+                add(uri)
+            }
+        }
+    }
+
+    private fun inspectAllImagesAgain() {
+        viewModelStateFlow.update { state ->
+            state.copy(images = state.images.map { it.copy(state = InspectionState.Waiting) })
+        }
+        inspectWaitingImages()
+    }
+
+    private fun inspectWaitingImages() {
+        inspectionJob?.cancel()
         inspectionJob = viewModelScope.launch {
-            val directoryUri = settingsRepository.settingsFlow.first().imageDirectoryUri
-            if (directoryUri.isEmpty()) {
-                showMessage("表示フォルダを選択してください")
-                return@launch
+            val modelState = modelRepository.stateFlow.value
+            val modelFile = (modelState as? AnimeFaceModelRepository.State.Downloaded)?.file
+            val waitingUris = viewModelStateFlow.value.images
+                .filter { it.state == InspectionState.Waiting }
+                .map { it.uri }
+            inspector.inspect(uris = waitingUris, animeModelFile = modelFile).collect { result ->
+                viewModelStateFlow.update { state ->
+                    state.copy(
+                        images = state.images.map { image ->
+                            if (image.uri == result.uri) {
+                                image.copy(
+                                    state = InspectionState.Finished(
+                                        inspection = result.inspection,
+                                        animeModelUsed = modelFile != null,
+                                    ),
+                                )
+                            } else {
+                                image
+                            }
+                        },
+                    )
+                }
             }
-            val uri = imageManager.getImageUrisFromDirectory(directoryUri.toUri())
-                .firstOrNull { it != previousUri }
-                ?: previousUri
-            if (uri != null) {
-                inspect(uri)
-            } else {
-                showMessage("画像がありません")
-            }
-        }
-    }
-
-    private fun inspectCurrentImageAgain() {
-        val uri = viewModelStateFlow.value.inspectingUri
-        if (uri != null) {
-            inspectionJob?.cancel()
-            viewModelStateFlow.update { it.copy(isLoading = true) }
-            inspectionJob = viewModelScope.launch { inspect(uri) }
-        }
-    }
-
-    private suspend fun inspect(uri: Uri) {
-        viewModelStateFlow.update { it.copy(inspectingUri = uri) }
-        val modelState = modelRepository.stateFlow.value
-        val modelFile = (modelState as? AnimeFaceModelRepository.State.Downloaded)?.file
-        val inspection = inspector.inspect(uri = uri, animeModelFile = modelFile)
-        viewModelStateFlow.update {
-            it.copy(
-                imageUri = uri,
-                isLoading = false,
-                inspection = inspection,
-                message = if (inspection == null) "画像を読み込めませんでした" else "",
-            )
-        }
-    }
-
-    private fun showMessage(text: String) {
-        viewModelStateFlow.update {
-            it.copy(isLoading = false, inspection = null, message = text)
         }
     }
 
@@ -153,66 +164,72 @@ class ImagePositionScreenViewModel(
         modelState: AnimeFaceModelRepository.State,
     ): ImagePositionScreenUiState {
         return ImagePositionScreenUiState(
-            modelButtonText = when (modelState) {
-                AnimeFaceModelRepository.State.NotDownloaded -> "ダウンロード"
-                is AnimeFaceModelRepository.State.Downloading -> "キャンセル"
-                is AnimeFaceModelRepository.State.Downloaded -> "モデルを削除"
-                AnimeFaceModelRepository.State.Failed -> "再試行"
-            },
-            nextImageButtonEnabled = !viewModelState.isLoading,
-            content = createContent(viewModelState),
             detectors = listOf(
                 ImagePositionScreenUiState.Detector(
-                    name = AnimeFaceModelRepository.MODEL_NAME,
-                    statusText = when (modelState) {
-                        AnimeFaceModelRepository.State.NotDownloaded -> "未取得"
-
-                        is AnimeFaceModelRepository.State.Downloading -> "取得中 ${(modelState.progress * 100).toInt()}%"
-
-                        AnimeFaceModelRepository.State.Failed -> "取得失敗"
-
-                        is AnimeFaceModelRepository.State.Downloaded -> createElapsedText(
-                            viewModelState = viewModelState,
-                            elapsed = viewModelState.inspection?.animeModel?.elapsed,
-                        )
+                    text = when (modelState) {
+                        AnimeFaceModelRepository.State.NotDownloaded -> "$MODEL_NAME 未取得"
+                        is AnimeFaceModelRepository.State.Downloading -> "$MODEL_NAME 取得中 ${(modelState.progress * 100).toInt()}%"
+                        AnimeFaceModelRepository.State.Failed -> "$MODEL_NAME 取得失敗"
+                        is AnimeFaceModelRepository.State.Downloaded -> MODEL_NAME
                     },
                     type = ImagePositionScreenUiState.FaceFrameType.AnimeModel,
                 ),
                 ImagePositionScreenUiState.Detector(
-                    name = "ML Kit",
-                    statusText = createElapsedText(
-                        viewModelState = viewModelState,
-                        elapsed = viewModelState.inspection?.mlKit?.elapsed,
-                    ),
+                    text = "ML Kit",
                     type = ImagePositionScreenUiState.FaceFrameType.MlKit,
                 ),
             ),
+            content = if (viewModelState.images.isEmpty()) {
+                ImagePositionScreenUiState.Content.Message(viewModelState.message)
+            } else {
+                ImagePositionScreenUiState.Content.Images(
+                    images = viewModelState.images.map { image ->
+                        ImagePositionScreenUiState.Image(
+                            imageUri = image.uri,
+                            state = createImageState(image.state),
+                        )
+                    },
+                )
+            },
             listener = listener,
         )
     }
 
-    private fun createElapsedText(viewModelState: ViewModelState, elapsed: Duration?): String {
-        return when {
-            viewModelState.isLoading -> "検出中"
-            elapsed != null -> "${elapsed.inWholeMilliseconds}ms"
-            viewModelState.inspection != null -> "検出失敗"
-            else -> "-"
+    private fun createImageState(state: InspectionState): ImagePositionScreenUiState.ImageState {
+        return when (state) {
+            InspectionState.Waiting -> ImagePositionScreenUiState.ImageState.Message("検出中")
+
+            is InspectionState.Finished -> {
+                val inspection = state.inspection
+                if (inspection == null) {
+                    ImagePositionScreenUiState.ImageState.Message("読み込み失敗")
+                } else {
+                    createDetectedState(inspection = inspection, animeModelUsed = state.animeModelUsed)
+                }
+            }
         }
     }
 
-    private fun createContent(viewModelState: ViewModelState): ImagePositionScreenUiState.Content {
-        val uri = viewModelState.imageUri
-        val inspection = viewModelState.inspection
-        if (uri == null || inspection == null) {
-            return ImagePositionScreenUiState.Content.Message(viewModelState.message)
+    private fun createDetectedState(
+        inspection: ImagePositionInspector.Inspection,
+        animeModelUsed: Boolean,
+    ): ImagePositionScreenUiState.ImageState.Detected {
+        val detections = buildList {
+            if (animeModelUsed) {
+                add(ImagePositionScreenUiState.FaceFrameType.AnimeModel to inspection.animeModel)
+            }
+            add(ImagePositionScreenUiState.FaceFrameType.MlKit to inspection.mlKit)
         }
-        return ImagePositionScreenUiState.Content.Image(
-            imageUri = uri,
+        return ImagePositionScreenUiState.ImageState.Detected(
             aspectRatio = inspection.aspectRatio,
-            faceFrames = inspection.mlKit?.faces.orEmpty().map { face ->
-                face.toFaceFrame(ImagePositionScreenUiState.FaceFrameType.MlKit)
-            } + inspection.animeModel?.faces.orEmpty().map { face ->
-                face.toFaceFrame(ImagePositionScreenUiState.FaceFrameType.AnimeModel)
+            faceFrames = detections.flatMap { (type, detection) ->
+                detection?.faces.orEmpty().map { it.toFaceFrame(type) }
+            },
+            detectionTimes = detections.map { (type, detection) ->
+                ImagePositionScreenUiState.DetectionTime(
+                    text = if (detection == null) "失敗" else "${detection.elapsed.inWholeMilliseconds}ms",
+                    type = type,
+                )
             },
         )
     }
@@ -234,10 +251,26 @@ class ImagePositionScreenViewModel(
     }
 
     private data class ViewModelState(
-        val imageUri: Uri?,
-        val inspectingUri: Uri?,
-        val isLoading: Boolean,
-        val inspection: ImagePositionInspector.Inspection?,
+        val images: List<InspectedImage>,
         val message: String,
     )
+
+    private data class InspectedImage(
+        val uri: Uri,
+        val state: InspectionState,
+    )
+
+    private sealed interface InspectionState {
+        data object Waiting : InspectionState
+
+        data class Finished(
+            val inspection: ImagePositionInspector.Inspection?,
+            val animeModelUsed: Boolean,
+        ) : InspectionState
+    }
+
+    companion object {
+        private const val PAGE_SIZE = 20
+        private const val MODEL_NAME = AnimeFaceModelRepository.MODEL_NAME
+    }
 }

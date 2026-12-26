@@ -111,8 +111,8 @@ fun MainScreenAdapter(
         onSlideShowPreview = {
             uiState.listener.onNavigateToSlideShowPreview()
         },
-        onImagePositionInspection = {
-            uiState.listener.onNavigateToImagePositionInspection()
+        onFaceDetectionModel = {
+            uiState.listener.onNavigateToFaceDetectionModel()
         },
         onNotificationPreview = {
             uiState.listener.onNavigateToNotificationPreview()

@@ -22,7 +22,7 @@ data class MainScreenUiState(
         fun onNavigateToAlertCalendarSelection()
         fun onNavigateToCalendarDisplay()
         fun onNavigateToSlideShowPreview()
-        fun onNavigateToImagePositionInspection()
+        fun onNavigateToFaceDetectionModel()
         fun onNavigateToNotificationPreview()
         fun onRequestOverlayPermission()
         fun updatePermissions(calendar: Boolean? = null, overlay: Boolean? = null)

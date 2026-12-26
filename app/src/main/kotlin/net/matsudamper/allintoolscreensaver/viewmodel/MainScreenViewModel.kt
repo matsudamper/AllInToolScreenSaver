@@ -71,10 +71,10 @@ class MainScreenViewModel(
             }
         }
 
-        override fun onNavigateToImagePositionInspection() {
+        override fun onNavigateToFaceDetectionModel() {
             viewModelScope.launch {
                 eventSender.send {
-                    it.onNavigateToImagePositionInspection()
+                    it.onNavigateToFaceDetectionModel()
                 }
             }
         }
@@ -370,7 +370,7 @@ class MainScreenViewModel(
         fun onNavigateToCalendarSelection()
         fun onNavigateToCalendarDisplay()
         fun onNavigateToSlideShowPreview()
-        fun onNavigateToImagePositionInspection()
+        fun onNavigateToFaceDetectionModel()
         fun onNavigateToNotificationPreview()
         fun onNavigateToAlertCalendarSelection()
         fun checkOverlayPermission(): Boolean

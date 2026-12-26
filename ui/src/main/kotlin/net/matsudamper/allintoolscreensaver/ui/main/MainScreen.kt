@@ -50,7 +50,7 @@ fun MainScreen(
     onAlertCalendarSelect: () -> Unit,
     onCalendarPreview: () -> Unit,
     onSlideShowPreview: () -> Unit,
-    onImagePositionInspection: () -> Unit,
+    onFaceDetectionModel: () -> Unit,
     onNotificationPreview: () -> Unit,
     onOpenDreamSettings: () -> Unit,
     onRequestOverlayPermission: () -> Unit,
@@ -93,7 +93,7 @@ fun MainScreen(
                     onClickSelection = onDirectorySelect,
                     onImageSwitchIntervalChange = onImageSwitchIntervalChange,
                     onSlideShowPreview = onSlideShowPreview,
-                    onImagePositionInspection = onImagePositionInspection,
+                    onFaceDetectionModel = onFaceDetectionModel,
                 )
             }
 
@@ -231,7 +231,7 @@ private fun ScreenSaverSection(
     onClickSelection: () -> Unit,
     onImageSwitchIntervalChange: (Int) -> Unit,
     onSlideShowPreview: () -> Unit,
-    onImagePositionInspection: () -> Unit,
+    onFaceDetectionModel: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Section(
@@ -294,17 +294,17 @@ private fun ScreenSaverSection(
                     modifier = Modifier
                         .fillMaxSize()
                         .clickable {
-                            onImagePositionInspection()
+                            onFaceDetectionModel()
                         }
                         .padding(paddingValues),
                 ) {
                     Text(
-                        text = "顔検出の結果を確認",
+                        text = "顔検出モデル",
                         style = MaterialTheme.typography.titleMedium,
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "モデルのダウンロードと、検出した顔の枠の表示",
+                        text = "モデルの管理と検出結果のプレビュー",
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
@@ -576,7 +576,7 @@ private fun Preview() {
                     override fun onNavigateToAlertCalendarSelection() = Unit
                     override fun onNavigateToCalendarDisplay() = Unit
                     override fun onNavigateToSlideShowPreview() = Unit
-                    override fun onNavigateToImagePositionInspection() = Unit
+                    override fun onNavigateToFaceDetectionModel() = Unit
                     override fun onNavigateToNotificationPreview() = Unit
                     override fun onRequestOverlayPermission() = Unit
                     override fun updatePermissions(calendar: Boolean?, overlay: Boolean?) = Unit
@@ -590,7 +590,7 @@ private fun Preview() {
             onAlertCalendarSelect = {},
             onCalendarPreview = {},
             onSlideShowPreview = {},
-            onImagePositionInspection = {},
+            onFaceDetectionModel = {},
             onNotificationPreview = {},
             onOpenDreamSettings = {},
             onRequestOverlayPermission = {},

@@ -4,21 +4,34 @@ import android.net.Uri
 import androidx.compose.runtime.Immutable
 
 data class ImagePositionScreenUiState(
-    val modelButtonText: String,
-    val nextImageButtonEnabled: Boolean,
-    val content: Content,
     val detectors: List<Detector>,
+    val content: Content,
     val listener: Listener,
 ) {
     sealed interface Content {
         data class Message(val text: String) : Content
+        data class Images(val images: List<Image>) : Content
+    }
 
-        data class Image(
-            val imageUri: Uri,
+    data class Image(
+        val imageUri: Uri,
+        val state: ImageState,
+    )
+
+    sealed interface ImageState {
+        data class Message(val text: String) : ImageState
+
+        data class Detected(
             val aspectRatio: Float,
             val faceFrames: List<FaceFrame>,
-        ) : Content
+            val detectionTimes: List<DetectionTime>,
+        ) : ImageState
     }
+
+    data class DetectionTime(
+        val text: String,
+        val type: FaceFrameType,
+    )
 
     /** 位置は画像の幅と高さをそれぞれ1とした値 */
     data class FaceFrame(
@@ -30,8 +43,7 @@ data class ImagePositionScreenUiState(
     )
 
     data class Detector(
-        val name: String,
-        val statusText: String,
+        val text: String,
         val type: FaceFrameType,
     )
 
@@ -44,7 +56,6 @@ data class ImagePositionScreenUiState(
     interface Listener {
         fun onStart()
         fun onClickBack()
-        fun onClickModel()
-        fun onClickNextImage()
+        fun onReachEnd()
     }
 }

@@ -103,7 +103,7 @@ class AnimeFaceModelRepository(context: Context) {
 
     companion object {
         const val MODEL_NAME = "face_detect_v1.4_n"
-        private const val MODEL_BYTES = 12_102_558L
+        const val MODEL_BYTES = 12_102_558L
         private const val MODEL_URL =
             "https://huggingface.co/deepghs/anime_face_detection/resolve/784dc4c0bb692351ddcdbe6131a050b17d3025d5/$MODEL_NAME/model.onnx"
         private const val MODEL_SHA256 = "fd860b650a4377046842c3cd80d01b0b408bdfbdb4acee5759630f82c6ef04a9"

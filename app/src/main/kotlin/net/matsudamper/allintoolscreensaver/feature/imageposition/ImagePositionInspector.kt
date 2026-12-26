@@ -11,7 +11,9 @@ import kotlin.math.max
 import kotlin.time.Duration
 import kotlin.time.measureTimedValue
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import ai.onnxruntime.OrtException
 import net.matsudamper.allintoolscreensaver.feature.FaceDetectionManager
 
@@ -19,28 +21,47 @@ class ImagePositionInspector(
     private val context: Context,
     private val faceDetectionManager: FaceDetectionManager,
 ) {
-    suspend fun inspect(uri: Uri, animeModelFile: File?): Inspection? {
-        return withContext(Dispatchers.Default) {
-            val bitmap = loadBitmap(uri) ?: return@withContext null
-            val aspectRatio = bitmap.width.toFloat() / bitmap.height
-            val animeModel = animeModelFile?.let { detectAnimeFaces(modelFile = it, bitmap = bitmap) }
-            bitmap.recycle()
-            Inspection(
-                aspectRatio = aspectRatio,
-                mlKit = faceDetectionManager.detectFaces(uri)?.let { result ->
-                    Detection(faces = result.faces, elapsed = result.elapsed)
-                },
-                animeModel = animeModel,
-            )
+    /** モデルの読み込みを1回で済ませるため、複数の画像をまとめて受け取る */
+    fun inspect(uris: List<Uri>, animeModelFile: File?): Flow<InspectionResult> {
+        return flow {
+            val animeDetector = animeModelFile?.let { createAnimeDetector(it) }
+            try {
+                uris.forEach { uri ->
+                    emit(InspectionResult(uri = uri, inspection = inspect(uri = uri, animeDetector = animeDetector)))
+                }
+            } finally {
+                animeDetector?.close()
+            }
+        }.flowOn(Dispatchers.Default)
+    }
+
+    private suspend fun inspect(uri: Uri, animeDetector: AnimeFaceDetector?): Inspection? {
+        val bitmap = loadBitmap(uri) ?: return null
+        val aspectRatio = bitmap.width.toFloat() / bitmap.height
+        val animeModel = animeDetector?.let { detectAnimeFaces(detector = it, bitmap = bitmap) }
+        bitmap.recycle()
+        return Inspection(
+            aspectRatio = aspectRatio,
+            mlKit = faceDetectionManager.detectFaces(uri)?.let { result ->
+                Detection(faces = result.faces, elapsed = result.elapsed)
+            },
+            animeModel = animeModel,
+        )
+    }
+
+    private fun createAnimeDetector(modelFile: File): AnimeFaceDetector? {
+        return try {
+            AnimeFaceDetector(modelFile)
+        } catch (exception: OrtException) {
+            Log.w(TAG, "モデルを読み込めませんでした", exception)
+            null
         }
     }
 
-    private fun detectAnimeFaces(modelFile: File, bitmap: Bitmap): Detection? {
+    private fun detectAnimeFaces(detector: AnimeFaceDetector, bitmap: Bitmap): Detection? {
         return try {
-            AnimeFaceDetector(modelFile).use { detector ->
-                val (faces, elapsed) = measureTimedValue { detector.detect(bitmap) }
-                Detection(faces = faces.map { it.rect }, elapsed = elapsed)
-            }
+            val (faces, elapsed) = measureTimedValue { detector.detect(bitmap) }
+            Detection(faces = faces.map { it.rect }, elapsed = elapsed)
         } catch (exception: OrtException) {
             Log.w(TAG, "アニメ顔の検出に失敗しました", exception)
             null
@@ -65,6 +86,11 @@ class ImagePositionInspector(
             null
         }
     }
+
+    data class InspectionResult(
+        val uri: Uri,
+        val inspection: Inspection?,
+    )
 
     data class Inspection(
         val aspectRatio: Float,
