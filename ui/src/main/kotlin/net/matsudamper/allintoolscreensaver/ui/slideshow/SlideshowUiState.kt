@@ -22,5 +22,11 @@ data class SlideshowUiState(
 data class PagerItem(
     val id: String,
     val imageUri: Uri?,
-    val alignment: Alignment,
-)
+    val alignmentProvider: AlignmentProvider,
+) {
+    /** 画像が表示されるたびに呼ばれ、表示中は同じ結果を使い続ける */
+    @Immutable
+    interface AlignmentProvider {
+        fun createAlignment(): Alignment
+    }
+}

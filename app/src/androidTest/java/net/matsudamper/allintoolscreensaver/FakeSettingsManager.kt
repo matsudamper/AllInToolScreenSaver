@@ -6,11 +6,13 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import net.matsudamper.allintoolscreensaver.feature.imageposition.FaceDetectionModel
 import net.matsudamper.allintoolscreensaver.feature.setting.SettingsRepository
 
 class FakeSettingsManager : SettingsRepository {
     private val selectedCalendarIdsFlow = MutableStateFlow<List<Long>>(listOf())
     private val imageSwitchIntervalSecondsFlow = MutableStateFlow<Int>(30)
+    private val faceDetectionModelFlow = MutableStateFlow(FaceDetectionModel.MlKit)
     private val alertEnabledFlow = MutableStateFlow<Boolean>(false)
     private val alertCalendarIdsFlow = MutableStateFlow<List<Long>>(listOf())
     private val notificationDisplayDurationFlow = MutableStateFlow<Duration>(5.seconds)
@@ -64,5 +66,13 @@ class FakeSettingsManager : SettingsRepository {
 
     override fun getNotificationDisplayDurationFlow(): Flow<Duration> {
         return notificationDisplayDurationFlow.asStateFlow()
+    }
+
+    override suspend fun saveFaceDetectionModel(model: FaceDetectionModel) {
+        faceDetectionModelFlow.value = model
+    }
+
+    override fun getFaceDetectionModelFlow(): Flow<FaceDetectionModel> {
+        return faceDetectionModelFlow.asStateFlow()
     }
 }
