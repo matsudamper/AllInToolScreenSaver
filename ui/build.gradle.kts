@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "net.matsudamper.allintoolscreensaver.ui"
-    compileSdkVersion("android-37.0")
+    compileSdkVersion("android-37.1")
 
     defaultConfig {
         minSdk = 35

@@ -6,7 +6,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 ANDROID_SDK_DIR="${ANDROID_HOME:-$HOME/android-sdk}"
 CMDLINE_TOOLS_VERSION="13114758"
-ANDROID_PLATFORM="platforms;android-37.0"
+ANDROID_PLATFORM="platforms;android-37.1"
 ANDROID_BUILD_TOOLS="build-tools;37.0.0"
 
 # Gradle と本体ビルド/テストは最新 LTS で動かす。CI も JDK 25 を使用している。
