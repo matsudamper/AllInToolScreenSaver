@@ -15,6 +15,7 @@ import java.time.Clock
 import dev.chrisbanes.haze.HazeState
 import net.matsudamper.allintoolscreensaver.feature.FaceDetectionManager
 import net.matsudamper.allintoolscreensaver.feature.ImageManager
+import net.matsudamper.allintoolscreensaver.feature.imageposition.ImagePositionInspector
 import net.matsudamper.allintoolscreensaver.ui.LocalClock
 import net.matsudamper.allintoolscreensaver.ui.alert.ClockContent
 import net.matsudamper.allintoolscreensaver.ui.alert.EventAlertDialog
@@ -117,7 +118,11 @@ fun SlideShowScreenAdapter(
                 imageManager = ImageManager(context),
                 inMemoryCache = koin.get(),
                 clock = koin.get(),
-                faceDetectionManager = FaceDetectionManager(context.applicationContext),
+                animeFaceModelRepository = koin.get(),
+                imagePositionInspector = ImagePositionInspector(
+                    context = context.applicationContext,
+                    faceDetectionManager = FaceDetectionManager(context.applicationContext),
+                ),
             )
         },
     )

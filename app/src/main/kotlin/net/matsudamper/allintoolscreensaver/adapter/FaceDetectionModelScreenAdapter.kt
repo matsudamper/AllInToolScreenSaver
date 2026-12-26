@@ -1,10 +1,12 @@
 package net.matsudamper.allintoolscreensaver.adapter
 
+import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
@@ -18,14 +20,17 @@ fun FaceDetectionModelScreenAdapter(
     backStack: NavBackStack<NavKey>,
     modifier: Modifier = Modifier,
     viewModel: FaceDetectionModelScreenViewModel = viewModel {
+        val koin = GlobalContext.get()
         FaceDetectionModelScreenViewModel(
-            modelRepository = GlobalContext.get().get(),
+            modelRepository = koin.get(),
+            settingsRepository = koin.get(),
         )
     },
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val uriHandler = LocalUriHandler.current
 
-    LaunchedEffect(viewModel.eventHandler) {
+    LaunchedEffect(viewModel.eventHandler, uriHandler) {
         viewModel.eventHandler.collect(
             object : FaceDetectionModelScreenViewModel.Event {
                 override fun onBack() {
@@ -34,6 +39,14 @@ fun FaceDetectionModelScreenAdapter(
 
                 override fun onNavigateToPreview() {
                     backStack.add(NavKeys.ImagePositionInspection)
+                }
+
+                override fun onOpenUrl(url: String) {
+                    try {
+                        uriHandler.openUri(url)
+                    } catch (exception: IllegalArgumentException) {
+                        Log.w("FaceDetectionModel", "リンクを開けるアプリがありません", exception)
+                    }
                 }
             },
         )

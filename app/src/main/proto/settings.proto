@@ -10,4 +10,11 @@ message Settings {
   bool alert_enabled = 4;
   repeated int64 alert_calendar_ids = 5;
   int64 notification_display_duration_millis = 6;
+  FaceDetectionModelSetting face_detection_model = 7;
+}
+
+enum FaceDetectionModelSetting {
+  FACE_DETECTION_MODEL_SETTING_ML_KIT = 0;
+  FACE_DETECTION_MODEL_SETTING_NONE = 1;
+  FACE_DETECTION_MODEL_SETTING_ANIME_FACE = 2;
 } 

@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.take
@@ -21,9 +23,12 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import net.matsudamper.allintoolscreensaver.feature.FaceDetectionManager
 import net.matsudamper.allintoolscreensaver.feature.ImageManager
 import net.matsudamper.allintoolscreensaver.feature.InMemoryCache
+import net.matsudamper.allintoolscreensaver.feature.imageposition.AnimeFaceModelRepository
+import net.matsudamper.allintoolscreensaver.feature.imageposition.FaceAlignment
+import net.matsudamper.allintoolscreensaver.feature.imageposition.FaceDetectionModel
+import net.matsudamper.allintoolscreensaver.feature.imageposition.ImagePositionInspector
 import net.matsudamper.allintoolscreensaver.feature.setting.SettingsRepository
 import net.matsudamper.allintoolscreensaver.ui.slideshow.PagerItem
 import net.matsudamper.allintoolscreensaver.ui.slideshow.SlideshowUiState
@@ -33,7 +38,8 @@ class SlideshowScreenViewModel(
     private val imageManager: ImageManager,
     private val inMemoryCache: InMemoryCache,
     private val clock: Clock,
-    private val faceDetectionManager: FaceDetectionManager,
+    private val animeFaceModelRepository: AnimeFaceModelRepository,
+    private val imagePositionInspector: ImagePositionInspector,
 ) : ViewModel() {
     private val viewModelStateFlow = MutableStateFlow(
         run {
@@ -101,6 +107,21 @@ class SlideshowScreenViewModel(
                 }
             }
         }
+        viewModelScope.launch {
+            combine(
+                settingsRepositor.getFaceDetectionModelFlow(),
+                animeFaceModelRepository.stateFlow,
+            ) { model, animeModelState ->
+                model.resolveAvailable(animeModelState)
+            }.distinctUntilChanged().collectLatest { model ->
+                viewModelStateFlow.update { viewModelState ->
+                    viewModelState.copy(
+                        faceDetectionModel = model,
+                        faceAlignmentCache = mapOf(),
+                    )
+                }
+            }
+        }
     }.asStateFlow()
 
     private fun createPagerItems(viewModelState: ViewModelState): List<PagerItem> {
@@ -139,12 +160,23 @@ class SlideshowScreenViewModel(
         viewModelScope.launch {
             requestFaceDetectionMutex.withLock {
                 uris.forEach { uri ->
-                    if (viewModelStateFlow.value.faceAlignmentCache.containsKey(uri)) return@forEach
-                    val alignment = faceDetectionManager.detectFaceAlignment(uri)
+                    val viewModelState = viewModelStateFlow.value
+                    val model = viewModelState.faceDetectionModel
+                    if (model == null || viewModelState.faceAlignmentCache.containsKey(uri)) return@forEach
+                    val animeModelState = animeFaceModelRepository.stateFlow.value
+                    val faces = imagePositionInspector.detectFaces(
+                        uri = uri,
+                        model = model,
+                        animeModelFile = (animeModelState as? AnimeFaceModelRepository.State.Downloaded)?.file,
+                    )
                     viewModelStateFlow.update {
-                        it.copy(
-                            faceAlignmentCache = it.faceAlignmentCache.plus(uri to alignment),
-                        )
+                        if (it.faceDetectionModel == model) {
+                            it.copy(
+                                faceAlignmentCache = it.faceAlignmentCache.plus(uri to FaceAlignment(faces)),
+                            )
+                        } else {
+                            it
+                        }
                     }
                 }
             }
@@ -249,6 +281,7 @@ class SlideshowScreenViewModel(
         val imagesLastUpdate: Instant = Instant.MIN,
         val isLoading: Boolean = true,
         val imageSwitchIntervalSeconds: Int? = null,
+        val faceDetectionModel: FaceDetectionModel? = null,
         val faceAlignmentCache: Map<Uri, Alignment> = mapOf(),
     ) {
         fun getPagerImage(index: Int): Uri {

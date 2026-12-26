@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.withContext
 import ai.onnxruntime.OrtException
 import net.matsudamper.allintoolscreensaver.feature.FaceDetectionManager
 
@@ -33,6 +34,26 @@ class ImagePositionInspector(
                 animeDetector?.close()
             }
         }.flowOn(Dispatchers.Default)
+    }
+
+    suspend fun detectFaces(uri: Uri, model: FaceDetectionModel, animeModelFile: File?): List<NormalizedRect> {
+        return when (model) {
+            FaceDetectionModel.None -> listOf()
+            FaceDetectionModel.MlKit -> faceDetectionManager.detectFaces(uri)?.faces.orEmpty()
+            FaceDetectionModel.AnimeFace -> detectAnimeFaces(uri = uri, modelFile = animeModelFile)
+        }
+    }
+
+    private suspend fun detectAnimeFaces(uri: Uri, modelFile: File?): List<NormalizedRect> {
+        return withContext(Dispatchers.Default) {
+            val detector = modelFile?.let { createAnimeDetector(it) } ?: return@withContext listOf()
+            detector.use {
+                val bitmap = loadBitmap(uri) ?: return@withContext listOf()
+                val detection = detectAnimeFaces(detector = detector, bitmap = bitmap)
+                bitmap.recycle()
+                detection?.faces.orEmpty()
+            }
+        }
     }
 
     private suspend fun inspect(uri: Uri, animeDetector: AnimeFaceDetector?): Inspection? {

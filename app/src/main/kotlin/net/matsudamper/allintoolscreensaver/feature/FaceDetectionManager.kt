@@ -5,8 +5,6 @@ import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.graphics.Rect
 import android.net.Uri
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.BiasAlignment
 import kotlin.time.Duration
 import kotlin.time.measureTimedValue
 import kotlinx.coroutines.Dispatchers
@@ -23,11 +21,6 @@ class FaceDetectionManager(private val context: Context) {
             .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
             .build(),
     )
-
-    suspend fun detectFaceAlignment(uri: Uri): Alignment {
-        val result = detectFaces(uri) ?: return Alignment.Center
-        return calculateAlignment(result.faces)
-    }
 
     suspend fun detectFaces(uri: Uri): DetectionResult? {
         return withContext(Dispatchers.IO) {
@@ -50,17 +43,6 @@ class FaceDetectionManager(private val context: Context) {
                 elapsed = elapsed,
             )
         }
-    }
-
-    private fun calculateAlignment(faces: List<NormalizedRect>): Alignment {
-        if (faces.isEmpty()) return Alignment.Center
-
-        val faceCenterX = faces.sumOf { it.centerX.toDouble() } / faces.size
-        val faceCenterY = faces.sumOf { it.centerY.toDouble() } / faces.size
-        return BiasAlignment(
-            horizontalBias = (faceCenterX * 2 - 1).toFloat().coerceIn(-1f, 1f),
-            verticalBias = (faceCenterY * 2 - 1).toFloat().coerceIn(-1f, 1f),
-        )
     }
 
     private fun loadBitmap(uri: Uri): Bitmap? {

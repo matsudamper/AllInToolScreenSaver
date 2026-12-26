@@ -304,7 +304,7 @@ private fun ScreenSaverSection(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "モデルの管理と検出結果のプレビュー",
+                        text = "モデルの選択と検出結果のプレビュー",
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
