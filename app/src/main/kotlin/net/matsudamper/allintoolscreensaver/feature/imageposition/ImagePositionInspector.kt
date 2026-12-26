@@ -6,7 +6,6 @@ import android.graphics.ImageDecoder
 import android.net.Uri
 import android.util.Log
 import java.io.File
-import java.io.IOException
 import kotlin.math.max
 import kotlin.time.Duration
 import kotlin.time.measureTimedValue
@@ -90,7 +89,7 @@ class ImagePositionInspector(
     }
 
     private fun loadBitmap(uri: Uri): Bitmap? {
-        return try {
+        return runCatching {
             val source = ImageDecoder.createSource(context.contentResolver, uri)
             ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
                 val ratio = AnimeFaceDetector.INPUT_MAX_SIZE.toFloat() / max(info.size.width, info.size.height)
@@ -102,10 +101,9 @@ class ImagePositionInspector(
                 }
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             }
-        } catch (exception: IOException) {
+        }.onFailure { exception ->
             Log.w(TAG, "画像を読み込めませんでした", exception)
-            null
-        }
+        }.getOrNull()
     }
 
     data class InspectionResult(
