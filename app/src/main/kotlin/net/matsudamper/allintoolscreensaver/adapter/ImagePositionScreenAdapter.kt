@@ -21,7 +21,6 @@ fun ImagePositionScreenAdapter(
     viewModel: ImagePositionScreenViewModel = viewModel {
         val koin = GlobalContext.get()
         ImagePositionScreenViewModel(
-            application = koin.get(),
             settingsRepository = koin.get(),
             imageManager = ImageManager(koin.get()),
             modelRepository = koin.get(),

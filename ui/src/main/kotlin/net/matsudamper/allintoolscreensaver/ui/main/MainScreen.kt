@@ -299,12 +299,12 @@ private fun ScreenSaverSection(
                         .padding(paddingValues),
                 ) {
                     Text(
-                        text = "表示位置の判定を確認",
+                        text = "顔検出の結果を確認",
                         style = MaterialTheme.typography.titleMedium,
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "モデルのダウンロードと、判定結果の比較",
+                        text = "モデルのダウンロードと、検出した顔の枠の表示",
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }

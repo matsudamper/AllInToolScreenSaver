@@ -52,7 +52,7 @@ class FaceDetectionManager(private val context: Context) {
         }
     }
 
-    fun calculateAlignment(faces: List<NormalizedRect>): Alignment {
+    private fun calculateAlignment(faces: List<NormalizedRect>): Alignment {
         if (faces.isEmpty()) return Alignment.Center
 
         val faceCenterX = faces.sumOf { it.centerX.toDouble() } / faces.size

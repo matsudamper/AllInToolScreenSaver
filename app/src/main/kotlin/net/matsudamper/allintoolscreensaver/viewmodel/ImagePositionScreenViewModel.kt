@@ -1,15 +1,9 @@
 package net.matsudamper.allintoolscreensaver.viewmodel
 
-import android.app.Application
 import android.net.Uri
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.BiasAlignment
 import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import kotlin.math.max
-import kotlin.math.min
-import kotlin.math.roundToInt
 import kotlin.time.Duration
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,18 +12,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.take
-import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import net.matsudamper.allintoolscreensaver.feature.FaceDetectionManager
 import net.matsudamper.allintoolscreensaver.feature.ImageManager
 import net.matsudamper.allintoolscreensaver.feature.imageposition.AnimeFaceModelRepository
-import net.matsudamper.allintoolscreensaver.feature.imageposition.CropAxis
-import net.matsudamper.allintoolscreensaver.feature.imageposition.CropPosition
-import net.matsudamper.allintoolscreensaver.feature.imageposition.CropPositionCalculator
 import net.matsudamper.allintoolscreensaver.feature.imageposition.ImagePositionInspector
 import net.matsudamper.allintoolscreensaver.feature.imageposition.NormalizedRect
 import net.matsudamper.allintoolscreensaver.feature.setting.SettingsRepository
@@ -37,7 +26,6 @@ import net.matsudamper.allintoolscreensaver.lib.EventSender
 import net.matsudamper.allintoolscreensaver.ui.imageposition.ImagePositionScreenUiState
 
 class ImagePositionScreenViewModel(
-    private val application: Application,
     private val settingsRepository: SettingsRepository,
     private val imageManager: ImageManager,
     private val modelRepository: AnimeFaceModelRepository,
@@ -48,16 +36,11 @@ class ImagePositionScreenViewModel(
 
     private val viewModelStateFlow = MutableStateFlow(
         ViewModelState(
-            imageLoadState = ImageLoadState.Loading,
-            inspectedCount = 0,
-            inspections = listOf(),
-            screenOrientation = application.resources.displayMetrics.let { metrics ->
-                if (metrics.widthPixels > metrics.heightPixels) {
-                    ScreenOrientation.Landscape
-                } else {
-                    ScreenOrientation.Portrait
-                }
-            },
+            imageUri = null,
+            inspectingUri = null,
+            isLoading = true,
+            inspection = null,
+            message = "読み込み中",
         ),
     )
 
@@ -68,12 +51,12 @@ class ImagePositionScreenViewModel(
     private val listener = object : ImagePositionScreenUiState.Listener {
         override fun onStart() {
             if (modelObserveJob != null) return
-            loadImages()
+            showNextImage()
             modelObserveJob = viewModelScope.launch {
                 modelRepository.stateFlow
                     .map { it is AnimeFaceModelRepository.State.Downloaded }
                     .distinctUntilChanged()
-                    .collect { restartInspection() }
+                    .collect { inspectCurrentImageAgain() }
             }
         }
 
@@ -83,7 +66,7 @@ class ImagePositionScreenViewModel(
             }
         }
 
-        override fun onClickModelAction() {
+        override fun onClickModel() {
             when (modelRepository.stateFlow.value) {
                 is AnimeFaceModelRepository.State.Downloading -> modelJob?.cancel()
 
@@ -99,8 +82,8 @@ class ImagePositionScreenViewModel(
             }
         }
 
-        override fun onClickReload() {
-            loadImages()
+        override fun onClickNextImage() {
+            showNextImage()
         }
     }
 
@@ -114,45 +97,54 @@ class ImagePositionScreenViewModel(
         initialValue = createUiState(viewModelStateFlow.value, modelRepository.stateFlow.value),
     )
 
-    private fun loadImages() {
+    private fun showNextImage() {
+        val previousUri = viewModelStateFlow.value.imageUri
         inspectionJob?.cancel()
-        viewModelStateFlow.update {
-            it.copy(imageLoadState = ImageLoadState.Loading, inspectedCount = 0, inspections = listOf())
-        }
+        viewModelStateFlow.update { it.copy(inspectingUri = null, isLoading = true) }
         inspectionJob = viewModelScope.launch {
             val directoryUri = settingsRepository.settingsFlow.first().imageDirectoryUri
             if (directoryUri.isEmpty()) {
-                viewModelStateFlow.update { it.copy(imageLoadState = ImageLoadState.DirectoryNotSelected) }
+                showMessage("表示フォルダを選択してください")
                 return@launch
             }
-            val uris = imageManager.getImageUrisFromDirectory(directoryUri.toUri())
-                .take(IMAGE_COUNT)
-                .toList()
-            viewModelStateFlow.update { it.copy(imageLoadState = ImageLoadState.Loaded(uris)) }
-            inspect(uris)
+            val uri = imageManager.getImageUrisFromDirectory(directoryUri.toUri())
+                .firstOrNull { it != previousUri }
+                ?: previousUri
+            if (uri != null) {
+                inspect(uri)
+            } else {
+                showMessage("画像がありません")
+            }
         }
     }
 
-    private fun restartInspection() {
-        val imageLoadState = viewModelStateFlow.value.imageLoadState
-        if (imageLoadState !is ImageLoadState.Loaded) return
-        inspectionJob?.cancel()
-        inspectionJob = viewModelScope.launch {
-            viewModelStateFlow.update { it.copy(inspectedCount = 0, inspections = listOf()) }
-            inspect(imageLoadState.uris)
+    private fun inspectCurrentImageAgain() {
+        val uri = viewModelStateFlow.value.inspectingUri
+        if (uri != null) {
+            inspectionJob?.cancel()
+            viewModelStateFlow.update { it.copy(isLoading = true) }
+            inspectionJob = viewModelScope.launch { inspect(uri) }
         }
     }
 
-    private suspend fun inspect(uris: List<Uri>) {
+    private suspend fun inspect(uri: Uri) {
+        viewModelStateFlow.update { it.copy(inspectingUri = uri) }
         val modelState = modelRepository.stateFlow.value
         val modelFile = (modelState as? AnimeFaceModelRepository.State.Downloaded)?.file
-        inspector.inspect(uris = uris, animeModelFile = modelFile).collect { inspection ->
-            viewModelStateFlow.update {
-                it.copy(
-                    inspectedCount = it.inspectedCount + 1,
-                    inspections = it.inspections + listOfNotNull(inspection),
-                )
-            }
+        val inspection = inspector.inspect(uri = uri, animeModelFile = modelFile)
+        viewModelStateFlow.update {
+            it.copy(
+                imageUri = uri,
+                isLoading = false,
+                inspection = inspection,
+                message = if (inspection == null) "画像を読み込めませんでした" else "",
+            )
+        }
+    }
+
+    private fun showMessage(text: String) {
+        viewModelStateFlow.update {
+            it.copy(isLoading = false, inspection = null, message = text)
         }
     }
 
@@ -161,209 +153,69 @@ class ImagePositionScreenViewModel(
         modelState: AnimeFaceModelRepository.State,
     ): ImagePositionScreenUiState {
         return ImagePositionScreenUiState(
-            model = createModelUiState(modelState),
-            screenOrientationOptions = ScreenOrientation.entries.map { orientation ->
-                ImagePositionScreenUiState.ScreenOrientationOption(
-                    displayText = when (orientation) {
-                        ScreenOrientation.Portrait -> "縦画面"
-                        ScreenOrientation.Landscape -> "横画面"
-                    },
-                    isSelected = orientation == viewModelState.screenOrientation,
-                    listener = object : ImagePositionScreenUiState.ScreenOrientationOptionListener {
-                        override fun onClick() {
-                            viewModelStateFlow.update { it.copy(screenOrientation = orientation) }
-                        }
-                    },
-                )
+            modelButtonText = when (modelState) {
+                AnimeFaceModelRepository.State.NotDownloaded -> "ダウンロード"
+                is AnimeFaceModelRepository.State.Downloading -> "キャンセル"
+                is AnimeFaceModelRepository.State.Downloaded -> "モデルを削除"
+                AnimeFaceModelRepository.State.Failed -> "再試行"
             },
-            inspectionStatusText = createInspectionStatusText(viewModelState),
-            reloadButtonEnabled = viewModelState.imageLoadState != ImageLoadState.Loading,
-            images = viewModelState.inspections.map { inspection ->
-                createImageUiState(
-                    inspection = inspection,
-                    screenOrientation = viewModelState.screenOrientation,
-                )
-            },
+            nextImageButtonEnabled = !viewModelState.isLoading,
+            content = createContent(viewModelState),
+            detectors = listOf(
+                ImagePositionScreenUiState.Detector(
+                    name = AnimeFaceModelRepository.MODEL_NAME,
+                    statusText = when (modelState) {
+                        AnimeFaceModelRepository.State.NotDownloaded -> "未取得"
+
+                        is AnimeFaceModelRepository.State.Downloading -> "取得中 ${(modelState.progress * 100).toInt()}%"
+
+                        AnimeFaceModelRepository.State.Failed -> "取得失敗"
+
+                        is AnimeFaceModelRepository.State.Downloaded -> createElapsedText(
+                            viewModelState = viewModelState,
+                            elapsed = viewModelState.inspection?.animeModel?.elapsed,
+                        )
+                    },
+                    type = ImagePositionScreenUiState.FaceFrameType.AnimeModel,
+                ),
+                ImagePositionScreenUiState.Detector(
+                    name = "ML Kit",
+                    statusText = createElapsedText(
+                        viewModelState = viewModelState,
+                        elapsed = viewModelState.inspection?.mlKit?.elapsed,
+                    ),
+                    type = ImagePositionScreenUiState.FaceFrameType.MlKit,
+                ),
+            ),
             listener = listener,
         )
     }
 
-    private fun createModelUiState(state: AnimeFaceModelRepository.State): ImagePositionScreenUiState.Model {
-        val sizeText = "${AnimeFaceModelRepository.MODEL_BYTES / 1_000_000}MB"
-        return ImagePositionScreenUiState.Model(
-            name = AnimeFaceModelRepository.MODEL_NAME,
-            statusText = when (state) {
-                AnimeFaceModelRepository.State.NotDownloaded -> "未ダウンロード（$sizeText）"
-                is AnimeFaceModelRepository.State.Downloading -> "ダウンロード中 ${(state.progress * 100).toInt()}%"
-                is AnimeFaceModelRepository.State.Downloaded -> "ダウンロード済み（$sizeText）"
-                AnimeFaceModelRepository.State.Failed -> "ダウンロードに失敗しました"
-            },
-            downloadProgress = (state as? AnimeFaceModelRepository.State.Downloading)?.progress,
-            actionButtonText = when (state) {
-                AnimeFaceModelRepository.State.NotDownloaded -> "ダウンロード"
-                is AnimeFaceModelRepository.State.Downloading -> "キャンセル"
-                is AnimeFaceModelRepository.State.Downloaded -> "削除"
-                AnimeFaceModelRepository.State.Failed -> "再試行"
-            },
-        )
-    }
-
-    private fun createInspectionStatusText(state: ViewModelState): String {
-        return when (val imageLoadState = state.imageLoadState) {
-            ImageLoadState.Loading -> "画像を読み込み中"
-
-            ImageLoadState.DirectoryNotSelected -> "表示フォルダを選択してください"
-
-            is ImageLoadState.Loaded -> {
-                val totalCount = imageLoadState.uris.size
-                val unreadableCount = state.inspectedCount - state.inspections.size
-                val unreadableText = if (unreadableCount > 0) "（読み込み失敗 ${unreadableCount}枚）" else ""
-                when {
-                    totalCount == 0 -> "画像がありません"
-                    state.inspectedCount < totalCount -> "判定中 ${state.inspectedCount}/$totalCount$unreadableText"
-                    else -> "判定済み ${totalCount}枚$unreadableText"
-                }
-            }
+    private fun createElapsedText(viewModelState: ViewModelState, elapsed: Duration?): String {
+        return when {
+            viewModelState.isLoading -> "検出中"
+            elapsed != null -> "${elapsed.inWholeMilliseconds}ms"
+            viewModelState.inspection != null -> "検出失敗"
+            else -> "-"
         }
     }
 
-    private fun createImageUiState(
-        inspection: ImagePositionInspector.Inspection,
-        screenOrientation: ScreenOrientation,
-    ): ImagePositionScreenUiState.Image {
-        val metrics = application.resources.displayMetrics
-        val longSide = max(metrics.widthPixels, metrics.heightPixels).toFloat()
-        val shortSide = min(metrics.widthPixels, metrics.heightPixels).toFloat()
-        val screenAspectRatio = when (screenOrientation) {
-            ScreenOrientation.Portrait -> shortSide / longSide
-            ScreenOrientation.Landscape -> longSide / shortSide
+    private fun createContent(viewModelState: ViewModelState): ImagePositionScreenUiState.Content {
+        val uri = viewModelState.imageUri
+        val inspection = viewModelState.inspection
+        if (uri == null || inspection == null) {
+            return ImagePositionScreenUiState.Content.Message(viewModelState.message)
         }
-        val animeFaces = (inspection.animeFaces as? ImagePositionInspector.AnimeFaceResult.Detected)?.faces.orEmpty()
-
-        return ImagePositionScreenUiState.Image(
-            imageUri = inspection.uri,
+        return ImagePositionScreenUiState.Content.Image(
+            imageUri = uri,
             aspectRatio = inspection.aspectRatio,
-            faceFrames = inspection.mlKit?.faces.orEmpty().map {
-                it.toFaceFrame(ImagePositionScreenUiState.FaceFrameType.MlKit)
-            } + animeFaces.map {
-                it.rect.toFaceFrame(ImagePositionScreenUiState.FaceFrameType.AnimeModel)
+            faceFrames = inspection.mlKit?.faces.orEmpty().map { face ->
+                face.toFaceFrame(ImagePositionScreenUiState.FaceFrameType.MlKit)
+            } + inspection.animeModel?.faces.orEmpty().map { face ->
+                face.toFaceFrame(ImagePositionScreenUiState.FaceFrameType.AnimeModel)
             },
-            previewAspectRatio = screenAspectRatio,
-            previewColumnCount = when (screenOrientation) {
-                ScreenOrientation.Portrait -> 4
-                ScreenOrientation.Landscape -> 2
-            },
-            previews = listOf(
-                ImagePositionScreenUiState.Preview(
-                    title = "中央",
-                    description = "判定なし",
-                    alignment = Alignment.Center,
-                ),
-                createCurrentMethodPreview(inspection.mlKit),
-                createAnimeFacePreview(inspection = inspection, screenAspectRatio = screenAspectRatio),
-                createSaliencyPreview(inspection = inspection, screenAspectRatio = screenAspectRatio),
-            ),
         )
     }
-
-    private fun createCurrentMethodPreview(
-        result: FaceDetectionManager.DetectionResult?,
-    ): ImagePositionScreenUiState.Preview {
-        return ImagePositionScreenUiState.Preview(
-            title = "現在の方式",
-            description = if (result == null) {
-                "失敗"
-            } else {
-                "顔 ${result.faces.size}件\n${result.elapsed.toDisplayText()}"
-            },
-            alignment = inspector.calculateCurrentAlignment(result),
-        )
-    }
-
-    private fun createAnimeFacePreview(
-        inspection: ImagePositionInspector.Inspection,
-        screenAspectRatio: Float,
-    ): ImagePositionScreenUiState.Preview {
-        val title = "アニメ顔モデル"
-        return when (val result = inspection.animeFaces) {
-            ImagePositionInspector.AnimeFaceResult.ModelMissing -> ImagePositionScreenUiState.Preview(
-                title = title,
-                description = "モデル未取得",
-                alignment = Alignment.Center,
-            )
-
-            ImagePositionInspector.AnimeFaceResult.Failed -> ImagePositionScreenUiState.Preview(
-                title = title,
-                description = "失敗",
-                alignment = Alignment.Center,
-            )
-
-            is ImagePositionInspector.AnimeFaceResult.Detected -> {
-                val position = CropPositionCalculator.fromFaces(
-                    faces = result.faces.map { it.rect },
-                    imageAspectRatio = inspection.aspectRatio,
-                    screenAspectRatio = screenAspectRatio,
-                )
-                val maxScore = result.faces.maxOfOrNull { it.score }
-                val scoreText = if (maxScore != null) "（最高 ${(maxScore * 100).roundToInt()}%）" else ""
-                ImagePositionScreenUiState.Preview(
-                    title = title,
-                    description = listOf(
-                        "顔 ${result.faces.size}件$scoreText",
-                        position.toDisplayText(),
-                        result.elapsed.toDisplayText(),
-                    ).joinToString("\n"),
-                    alignment = position.toAlignment(),
-                )
-            }
-        }
-    }
-
-    private fun createSaliencyPreview(
-        inspection: ImagePositionInspector.Inspection,
-        screenAspectRatio: Float,
-    ): ImagePositionScreenUiState.Preview {
-        val position = CropPositionCalculator.fromSaliency(
-            saliency = inspection.saliency,
-            imageAspectRatio = inspection.aspectRatio,
-            screenAspectRatio = screenAspectRatio,
-        )
-        return ImagePositionScreenUiState.Preview(
-            title = "画像処理",
-            description = "${position.toDisplayText()}\n${inspection.saliencyElapsed.toDisplayText()}",
-            alignment = position.toAlignment(),
-        )
-    }
-
-    private fun CropPosition.toAlignment(): Alignment {
-        return when (this) {
-            CropPosition.NotCropped -> Alignment.Center
-
-            is CropPosition.Cropped -> {
-                val bias = fraction * 2 - 1
-                when (axis) {
-                    CropAxis.Horizontal -> BiasAlignment(horizontalBias = bias, verticalBias = 0f)
-                    CropAxis.Vertical -> BiasAlignment(horizontalBias = 0f, verticalBias = bias)
-                }
-            }
-        }
-    }
-
-    private fun CropPosition.toDisplayText(): String {
-        return when (this) {
-            CropPosition.NotCropped -> "調整不要"
-
-            is CropPosition.Cropped -> {
-                val percent = (fraction * 100).roundToInt()
-                when (axis) {
-                    CropAxis.Horizontal -> "左から $percent%"
-                    CropAxis.Vertical -> "上から $percent%"
-                }
-            }
-        }
-    }
-
-    private fun Duration.toDisplayText(): String = "${inWholeMilliseconds}ms"
 
     private fun NormalizedRect.toFaceFrame(
         type: ImagePositionScreenUiState.FaceFrameType,
@@ -382,24 +234,10 @@ class ImagePositionScreenViewModel(
     }
 
     private data class ViewModelState(
-        val imageLoadState: ImageLoadState,
-        val inspectedCount: Int,
-        val inspections: List<ImagePositionInspector.Inspection>,
-        val screenOrientation: ScreenOrientation,
+        val imageUri: Uri?,
+        val inspectingUri: Uri?,
+        val isLoading: Boolean,
+        val inspection: ImagePositionInspector.Inspection?,
+        val message: String,
     )
-
-    private sealed interface ImageLoadState {
-        data object Loading : ImageLoadState
-        data object DirectoryNotSelected : ImageLoadState
-        data class Loaded(val uris: List<Uri>) : ImageLoadState
-    }
-
-    private enum class ScreenOrientation {
-        Portrait,
-        Landscape,
-    }
-
-    companion object {
-        private const val IMAGE_COUNT = 10
-    }
 }
