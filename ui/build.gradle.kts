@@ -35,6 +35,7 @@ dependencies {
     implementation(libs.androidxMaterial3)
     implementation(libs.androidxMaterialIconsExtended)
     implementation(libs.androidxFoundationPager)
+    implementation(libs.androidxActivityCompose)
     implementation(libs.androidxLifecycleViewmodelCompose)
     implementation(libs.androidxLifecycleRuntimeCompose)
     implementation(libs.androidxNavigation3Ui)

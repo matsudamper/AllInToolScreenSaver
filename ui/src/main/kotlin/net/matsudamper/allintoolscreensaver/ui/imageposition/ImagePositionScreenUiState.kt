@@ -2,10 +2,12 @@ package net.matsudamper.allintoolscreensaver.ui.imageposition
 
 import android.net.Uri
 import androidx.compose.runtime.Immutable
+import net.matsudamper.allintoolscreensaver.ui.slideshow.PagerItem
 
 data class ImagePositionScreenUiState(
     val detectors: List<Detector>,
     val content: Content,
+    val enlargedImage: EnlargedImage?,
     val listener: Listener,
 ) {
     sealed interface Content {
@@ -16,6 +18,12 @@ data class ImagePositionScreenUiState(
     data class Image(
         val imageUri: Uri,
         val state: ImageState,
+        val listener: ImageListener,
+    )
+
+    data class EnlargedImage(
+        val imageUri: Uri,
+        val alignmentProvider: PagerItem.AlignmentProvider,
     )
 
     sealed interface ImageState {
@@ -57,5 +65,11 @@ data class ImagePositionScreenUiState(
         fun onStart()
         fun onClickBack()
         fun onReachEnd()
+        fun onCloseEnlargedImage()
+    }
+
+    @Immutable
+    interface ImageListener {
+        fun onClick()
     }
 }

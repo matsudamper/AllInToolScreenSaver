@@ -1,7 +1,6 @@
 package net.matsudamper.allintoolscreensaver.viewmodel
 
 import android.net.Uri
-import androidx.compose.ui.Alignment
 import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -24,7 +23,7 @@ import kotlinx.coroutines.sync.withLock
 import net.matsudamper.allintoolscreensaver.feature.ImageManager
 import net.matsudamper.allintoolscreensaver.feature.InMemoryCache
 import net.matsudamper.allintoolscreensaver.feature.imageposition.AnimeFaceModelRepository
-import net.matsudamper.allintoolscreensaver.feature.imageposition.FaceAlignment
+import net.matsudamper.allintoolscreensaver.feature.imageposition.FaceAlignmentProvider
 import net.matsudamper.allintoolscreensaver.feature.imageposition.FaceDetectionModel
 import net.matsudamper.allintoolscreensaver.feature.imageposition.ImagePositionInspector
 import net.matsudamper.allintoolscreensaver.feature.imageposition.NormalizedRect
@@ -270,12 +269,6 @@ class SlideshowScreenViewModel(
             imagesShuffledIndex = state.imagesShuffledIndex,
             currentIndex = state.currentIndex,
         )
-    }
-
-    private data class FaceAlignmentProvider(
-        private val faces: List<NormalizedRect>,
-    ) : PagerItem.AlignmentProvider {
-        override fun createAlignment(): Alignment = FaceAlignment.createWithRandomFocus(faces)
     }
 
     data class ViewModelState(

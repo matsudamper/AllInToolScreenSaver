@@ -1,7 +1,9 @@
 package net.matsudamper.allintoolscreensaver.ui.imageposition
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import coil.compose.AsyncImage
 import net.matsudamper.allintoolscreensaver.ui.R
+import net.matsudamper.allintoolscreensaver.ui.slideshow.SlideshowImage
 
 private val AnimeModelFrameColor = Color(0xFFFF4081)
 private val MlKitFrameColor = Color(0xFF00B0FF)
@@ -61,59 +64,75 @@ fun ImagePositionScreen(
         uiState.listener.onStart()
         onStopOrDispose { }
     }
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        topBar = {
-            TopAppBar(
-                title = { Text(text = "プレビュー") },
-                navigationIcon = {
-                    IconButton(onClick = uiState.listener::onClickBack) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_arrow_back),
-                            contentDescription = "戻る",
-                        )
-                    }
-                },
-            )
-        },
-    ) { paddingValues ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues),
-        ) {
-            Box(
+    Box(modifier = modifier.fillMaxSize()) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            topBar = {
+                TopAppBar(
+                    title = { Text(text = "プレビュー") },
+                    navigationIcon = {
+                        IconButton(onClick = uiState.listener::onClickBack) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_arrow_back),
+                                contentDescription = "戻る",
+                            )
+                        }
+                    },
+                )
+            },
+        ) { paddingValues ->
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                contentAlignment = Alignment.Center,
+                    .fillMaxSize()
+                    .padding(paddingValues),
             ) {
-                when (val content = uiState.content) {
-                    is ImagePositionScreenUiState.Content.Message -> {
-                        Text(text = content.text)
-                    }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    when (val content = uiState.content) {
+                        is ImagePositionScreenUiState.Content.Message -> {
+                            Text(text = content.text)
+                        }
 
-                    is ImagePositionScreenUiState.Content.Images -> {
-                        ImageGrid(
-                            images = content.images,
-                            onReachEnd = uiState.listener::onReachEnd,
+                        is ImagePositionScreenUiState.Content.Images -> {
+                            ImageGrid(
+                                images = content.images,
+                                onReachEnd = uiState.listener::onReachEnd,
+                            )
+                        }
+                    }
+                }
+                FlowRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
+                ) {
+                    uiState.detectors.forEach { detector ->
+                        ColorLabel(
+                            text = detector.text,
+                            color = detector.type.color,
                         )
                     }
                 }
             }
-            FlowRow(
+        }
+        val enlargedImage = uiState.enlargedImage
+        if (enlargedImage != null) {
+            BackHandler(onBack = uiState.listener::onCloseEnlargedImage)
+            SlideshowImage(
+                imageUri = enlargedImage.imageUri,
+                alignmentProvider = enlargedImage.alignmentProvider,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
-            ) {
-                uiState.detectors.forEach { detector ->
-                    ColorLabel(
-                        text = detector.text,
-                        color = detector.type.color,
-                    )
-                }
-            }
+                    .background(MaterialTheme.colorScheme.background)
+                    .clickable(
+                        onClickLabel = "閉じる",
+                        onClick = uiState.listener::onCloseEnlargedImage,
+                    ),
+            )
         }
     }
 }
@@ -178,7 +197,11 @@ private fun ImageCell(
                         contentDescription = null,
                         modifier = Modifier
                             .aspectRatio(state.aspectRatio)
-                            .faceFrames(state.faceFrames),
+                            .faceFrames(state.faceFrames)
+                            .clickable(
+                                onClickLabel = "拡大",
+                                onClick = image.listener::onClick,
+                            ),
                         contentScale = ContentScale.FillBounds,
                     )
                 }
@@ -292,13 +315,18 @@ private fun Preview() {
                                     ImagePositionScreenUiState.DetectionTime(text = "45ms", type = type)
                                 },
                             ),
+                            listener = object : ImagePositionScreenUiState.ImageListener {
+                                override fun onClick() = Unit
+                            },
                         )
                     },
                 ),
+                enlargedImage = null,
                 listener = object : ImagePositionScreenUiState.Listener {
                     override fun onStart() = Unit
                     override fun onClickBack() = Unit
                     override fun onReachEnd() = Unit
+                    override fun onCloseEnlargedImage() = Unit
                 },
             ),
         )

@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import net.matsudamper.allintoolscreensaver.feature.ImageManager
 import net.matsudamper.allintoolscreensaver.feature.imageposition.AnimeFaceModelRepository
+import net.matsudamper.allintoolscreensaver.feature.imageposition.FaceAlignmentProvider
+import net.matsudamper.allintoolscreensaver.feature.imageposition.FaceDetectionModel
 import net.matsudamper.allintoolscreensaver.feature.imageposition.ImagePositionInspector
 import net.matsudamper.allintoolscreensaver.feature.imageposition.NormalizedRect
 import net.matsudamper.allintoolscreensaver.feature.setting.SettingsRepository
@@ -36,6 +38,7 @@ class ImagePositionScreenViewModel(
     private val viewModelStateFlow = MutableStateFlow(
         ViewModelState(
             images = listOf(),
+            enlargedImageUri = null,
             message = "読み込み中",
         ),
     )
@@ -47,6 +50,7 @@ class ImagePositionScreenViewModel(
 
     private val listener = object : ImagePositionScreenUiState.Listener {
         override fun onStart() {
+            viewModelStateFlow.update { it.copy(enlargedImageUri = null) }
             if (directoryObserveJob != null) return
             directoryObserveJob = viewModelScope.launch {
                 settingsRepository.settingsFlow
@@ -71,16 +75,25 @@ class ImagePositionScreenViewModel(
         override fun onReachEnd() {
             loadNextPage()
         }
+
+        override fun onCloseEnlargedImage() {
+            viewModelStateFlow.update { it.copy(enlargedImageUri = null) }
+        }
     }
 
     val uiState: StateFlow<ImagePositionScreenUiState> = combine(
         viewModelStateFlow,
         modelRepository.stateFlow,
+        settingsRepository.getFaceDetectionModelFlow(),
         ::createUiState,
     ).stateIn(
         scope = viewModelScope,
         started = SharingStarted.Eagerly,
-        initialValue = createUiState(viewModelStateFlow.value, modelRepository.stateFlow.value),
+        initialValue = createUiState(
+            viewModelState = viewModelStateFlow.value,
+            modelState = modelRepository.stateFlow.value,
+            savedModel = FaceDetectionModel.MlKit,
+        ),
     )
 
     private fun showDirectory(directoryUri: String) {
@@ -89,10 +102,10 @@ class ImagePositionScreenViewModel(
         remainingImages?.cancel()
         if (directoryUri.isEmpty()) {
             remainingImages = null
-            viewModelStateFlow.value = ViewModelState(images = listOf(), message = "表示フォルダを選択してください")
+            viewModelStateFlow.value = ViewModelState(images = listOf(), enlargedImageUri = null, message = "表示フォルダを選択してください")
             return
         }
-        viewModelStateFlow.value = ViewModelState(images = listOf(), message = "読み込み中")
+        viewModelStateFlow.value = ViewModelState(images = listOf(), enlargedImageUri = null, message = "読み込み中")
         remainingImages = imageManager.getImageUrisFromDirectory(directoryUri.toUri())
             .produceIn(viewModelScope)
         loadNextPage()
@@ -162,6 +175,7 @@ class ImagePositionScreenViewModel(
     private fun createUiState(
         viewModelState: ViewModelState,
         modelState: AnimeFaceModelRepository.State,
+        savedModel: FaceDetectionModel,
     ): ImagePositionScreenUiState {
         return ImagePositionScreenUiState(
             detectors = listOf(
@@ -187,12 +201,42 @@ class ImagePositionScreenViewModel(
                         ImagePositionScreenUiState.Image(
                             imageUri = image.uri,
                             state = createImageState(image.state),
+                            listener = object : ImagePositionScreenUiState.ImageListener {
+                                override fun onClick() {
+                                    viewModelStateFlow.update { it.copy(enlargedImageUri = image.uri) }
+                                }
+                            },
                         )
                     },
                 )
             },
+            enlargedImage = createEnlargedImage(
+                viewModelState = viewModelState,
+                selectedModel = savedModel.resolveAvailable(modelState),
+            ),
             listener = listener,
         )
+    }
+
+    private fun createEnlargedImage(
+        viewModelState: ViewModelState,
+        selectedModel: FaceDetectionModel,
+    ): ImagePositionScreenUiState.EnlargedImage? {
+        val image = viewModelState.images.find { it.uri == viewModelState.enlargedImageUri }
+        return if (image == null) {
+            null
+        } else {
+            val inspection = (image.state as? InspectionState.Finished)?.inspection
+            val detection = when (selectedModel) {
+                FaceDetectionModel.None -> null
+                FaceDetectionModel.MlKit -> inspection?.mlKit
+                FaceDetectionModel.AnimeFace -> inspection?.animeModel
+            }
+            ImagePositionScreenUiState.EnlargedImage(
+                imageUri = image.uri,
+                alignmentProvider = FaceAlignmentProvider(faces = detection?.faces.orEmpty()),
+            )
+        }
     }
 
     private fun createImageState(state: InspectionState): ImagePositionScreenUiState.ImageState {
@@ -252,6 +296,7 @@ class ImagePositionScreenViewModel(
 
     private data class ViewModelState(
         val images: List<InspectedImage>,
+        val enlargedImageUri: Uri?,
         val message: String,
     )
 
