@@ -12,7 +12,8 @@ val useCiDebugKeystore = ciDebugKeystoreFile != null && ciDebugKeystoreFile.exis
 
 android {
     namespace = "net.matsudamper.allintoolscreensaver"
-    compileSdkVersion("android-37.1")
+    compileSdk = libs.versions.androidCompileSdk.get().toInt()
+    compileSdkMinor = libs.versions.androidCompileSdkMinor.get().toInt()
 
     defaultConfig {
         applicationId = "net.matsudamper.allintoolscreensaver"
