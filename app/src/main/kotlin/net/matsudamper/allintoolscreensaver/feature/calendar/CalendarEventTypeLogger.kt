@@ -19,18 +19,34 @@ class CalendarEventTypeLogger(private val context: Context) {
         withContext(Dispatchers.IO) {
             if (!PermissionChecker(context).hasCalendarReadPermission()) return@withContext
 
-            val events = getEvents(
-                calendarIds = calendarIds,
-                startTime = startTime,
-                endTime = endTime,
-            )
-            val eventTypes = getEventTypes(events.map { it.id }.toSet())
-            for (event in events) {
-                Log.d(
-                    TAG,
-                    "type=${eventTypes[event.id]}, title=${event.title}, begin=${event.begin}, end=${event.end}, allDay=${event.allDay}",
+            runCatching {
+                logEventTypes(
+                    calendarIds = calendarIds,
+                    startTime = startTime,
+                    endTime = endTime,
                 )
+            }.onFailure { exception ->
+                Log.w(TAG, "予定の種別を取得できませんでした", exception)
             }
+        }
+    }
+
+    private fun logEventTypes(
+        calendarIds: List<Long>,
+        startTime: Instant,
+        endTime: Instant,
+    ) {
+        val events = getEvents(
+            calendarIds = calendarIds,
+            startTime = startTime,
+            endTime = endTime,
+        )
+        val eventTypes = getEventTypes(events.map { it.id }.toSet())
+        for (event in events) {
+            Log.d(
+                TAG,
+                "type=${eventTypes[event.id]}, title=${event.title}, begin=${event.begin}, end=${event.end}, allDay=${event.allDay}",
+            )
         }
     }
 
