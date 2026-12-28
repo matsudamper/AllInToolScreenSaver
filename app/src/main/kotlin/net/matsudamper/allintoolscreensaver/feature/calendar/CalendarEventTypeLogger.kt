@@ -6,6 +6,9 @@ import android.content.pm.ApplicationInfo
 import android.provider.CalendarContract
 import android.util.Log
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZoneOffset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import net.matsudamper.allintoolscreensaver.lib.PermissionChecker
@@ -40,11 +43,16 @@ class CalendarEventTypeLogger(private val context: Context) {
         startTime: Instant,
         endTime: Instant,
     ) {
+        val allDayStartUTC = LocalDate.ofInstant(startTime, ZoneId.systemDefault())
+            .atStartOfDay(ZoneOffset.UTC)
+            .toInstant()
         val events = getEvents(
             calendarIds = calendarIds,
             startTime = startTime,
             endTime = endTime,
-        )
+        ).filter { event ->
+            !event.allDay || (event.begin <= allDayStartUTC && event.end > allDayStartUTC)
+        }
         val eventTypes = getEventTypes(events.map { it.id }.toSet())
         for (event in events) {
             Log.d(
