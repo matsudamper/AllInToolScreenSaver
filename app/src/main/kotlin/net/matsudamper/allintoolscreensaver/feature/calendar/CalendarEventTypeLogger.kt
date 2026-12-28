@@ -2,6 +2,7 @@ package net.matsudamper.allintoolscreensaver.feature.calendar
 
 import android.content.ContentUris
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.provider.CalendarContract
 import android.util.Log
 import java.time.Instant
@@ -16,6 +17,9 @@ class CalendarEventTypeLogger(private val context: Context) {
         startTime: Instant,
         endTime: Instant,
     ) {
+        val isDebuggable = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+        if (!isDebuggable) return
+
         withContext(Dispatchers.IO) {
             if (!PermissionChecker(context).hasCalendarReadPermission()) return@withContext
 
