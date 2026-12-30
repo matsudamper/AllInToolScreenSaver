@@ -2,16 +2,26 @@ package net.matsudamper.allintoolscreensaver.ui.screensaver
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -28,16 +38,22 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 
+private const val CalendarMaxWidthRatio = 0.5f
+private val CalendarMinWidth = 160.dp
+
 @Composable
 fun ScreenSaverScreen(
+    uiState: ScreenSaverScreenUiState,
     slideshowContent: @Composable () -> Unit,
     eventAlertContent: @Composable () -> Unit,
-    calendarContent: @Composable () -> Unit,
+    calendarContent: @Composable (resizeHandle: @Composable () -> Unit) -> Unit,
     clockContent: @Composable () -> Unit,
     notificationOverlayContent: @Composable () -> Unit,
     updateIsDarkClockBackground: (Boolean) -> Unit,
@@ -46,14 +62,16 @@ fun ScreenSaverScreen(
 ) {
     val graphicsLayer = rememberGraphicsLayer()
     var clockRect by remember { mutableStateOf<Rect?>(null) }
+    var isCalendarResizing by remember { mutableStateOf(false) }
     val currentUpdateIsDarkClockBackground by rememberUpdatedState(updateIsDarkClockBackground)
 
     LaunchedEffect(clockRect, slideShowPagerState) {
-        snapshotFlow { clockRect }
+        snapshotFlow { clockRect.takeUnless { isCalendarResizing } }
             .filterNotNull()
             .combine(snapshotFlow { slideShowPagerState?.currentPage }.filterNotNull()) { rect, _ -> rect }
             .collectLatest { rect ->
                 val imageBitmap = graphicsLayer.toImageBitmap()
+                if (rect.right > imageBitmap.width || rect.bottom > imageBitmap.height) return@collectLatest
                 currentUpdateIsDarkClockBackground(
                     isWhite(
                         rect = rect,
@@ -68,13 +86,13 @@ fun ScreenSaverScreen(
             .fillMaxSize()
             .background(Color.Black),
     ) {
-        Row(
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .weight(1f),
+        if (uiState.calendarWidthRatio != null) {
+            ResizableCalendarLayout(
+                initialCalendarWidthRatio = uiState.calendarWidthRatio,
+                onResizingChanged = { isCalendarResizing = it },
+                onCalendarWidthRatioChanged = { uiState.listener.onCalendarWidthRatioChanged(it) },
+                calendarContent = calendarContent,
+                modifier = Modifier.fillMaxSize(),
             ) {
                 Box(
                     modifier = Modifier.drawWithCache {
@@ -111,17 +129,87 @@ fun ScreenSaverScreen(
                     notificationOverlayContent()
                 }
             }
+        }
 
+        eventAlertContent()
+    }
+}
+
+@Composable
+private fun ResizableCalendarLayout(
+    initialCalendarWidthRatio: Float,
+    onResizingChanged: (Boolean) -> Unit,
+    onCalendarWidthRatioChanged: (Float) -> Unit,
+    calendarContent: @Composable (resizeHandle: @Composable () -> Unit) -> Unit,
+    modifier: Modifier = Modifier,
+    mainContent: @Composable BoxScope.() -> Unit,
+) {
+    var requestedWidthRatio by remember { mutableFloatStateOf(initialCalendarWidthRatio) }
+
+    BoxWithConstraints(modifier = modifier) {
+        val screenWidth = maxWidth
+        val screenWidthPx = constraints.maxWidth
+        val minWidthRatio = (CalendarMinWidth / screenWidth).coerceAtMost(CalendarMaxWidthRatio)
+        val widthRatioRange = minWidthRatio..CalendarMaxWidthRatio
+
+        Row(modifier = Modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
                     .weight(1f),
+                content = mainContent,
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .width(screenWidth * requestedWidthRatio.coerceIn(widthRatioRange)),
             ) {
-                calendarContent()
+                calendarContent {
+                    CalendarResizeHandle(
+                        onDragStart = {
+                            requestedWidthRatio = requestedWidthRatio.coerceIn(widthRatioRange)
+                            onResizingChanged(true)
+                        },
+                        onDrag = { deltaPx -> requestedWidthRatio -= deltaPx / screenWidthPx },
+                        onDragEnd = {
+                            requestedWidthRatio = requestedWidthRatio.coerceIn(widthRatioRange)
+                            onResizingChanged(false)
+                            onCalendarWidthRatioChanged(requestedWidthRatio)
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
-
-            eventAlertContent()
         }
+    }
+}
+
+@Composable
+private fun CalendarResizeHandle(
+    onDragStart: () -> Unit,
+    onDrag: (deltaPx: Float) -> Unit,
+    onDragEnd: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .semantics { contentDescription = "カレンダーの幅を変更" }
+            .draggable(
+                state = rememberDraggableState(onDelta = onDrag),
+                orientation = Orientation.Horizontal,
+                onDragStarted = { onDragStart() },
+                onDragStopped = { onDragEnd() },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = 4.dp, height = 32.dp)
+                .background(
+                    color = MaterialTheme.colorScheme.outline,
+                    shape = CircleShape,
+                ),
+        )
     }
 }
 

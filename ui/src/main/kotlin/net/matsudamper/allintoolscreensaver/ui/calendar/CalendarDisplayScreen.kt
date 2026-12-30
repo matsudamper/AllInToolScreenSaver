@@ -46,6 +46,7 @@ import net.matsudamper.allintoolscreensaver.ui.icons.NotificationsOff
 fun CalendarDisplayScreen(
     uiState: CalendarDisplayScreenUiState,
     contentWindowInsets: WindowInsets,
+    resizeHandle: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
     clock: Clock = LocalClock.current,
 ) {
@@ -93,6 +94,7 @@ fun CalendarDisplayScreen(
                 CalendarLayout(
                     modifier = Modifier.fillMaxSize(),
                     uiState = uiState.calendarUiState,
+                    resizeHandle = resizeHandle,
                     state = calendarState,
                     clock = clock,
                 )
@@ -182,5 +184,6 @@ private fun Preview() {
         clock = previewCalendarLayoutClock,
         modifier = Modifier.fillMaxSize(),
         contentWindowInsets = WindowInsets.systemBars,
+        resizeHandle = null,
     )
 }

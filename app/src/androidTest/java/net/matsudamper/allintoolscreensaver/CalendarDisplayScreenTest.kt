@@ -156,6 +156,7 @@ class CalendarDisplayScreenTest {
                 ),
                 clock = previewCalendarLayoutClock,
                 contentWindowInsets = WindowInsets(),
+                resizeHandle = null,
                 modifier = Modifier.fillMaxSize(),
             )
         }

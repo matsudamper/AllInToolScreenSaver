@@ -126,6 +126,7 @@ class MainActivity : ComponentActivity() {
                         metadata = CustomTwoPaneSceneStrategy.extendPane(),
                     ) { _ ->
                         CalendarDisplayScreenAdapter(
+                            resizeHandle = null,
                             contentWindowInsets = WindowInsets.systemBars,
                         )
                     }

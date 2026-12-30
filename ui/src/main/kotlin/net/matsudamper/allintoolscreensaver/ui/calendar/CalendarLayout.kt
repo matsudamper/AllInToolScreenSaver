@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,6 +24,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -45,9 +48,11 @@ import androidx.compose.ui.layout.Measurable
 import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -113,12 +118,15 @@ data class CalendarLayoutUiState(
 }
 
 private const val HourSplitCount = 60
+private val HourLabels = (0 until 24).map { "${it.toString().padStart(2, '0')}:00" }
+private val ResizeHandleMinHeight = 48.dp
 private val CurrentTimeDividerSize = 4.dp
 private val CurrentTimeMarkerRadius = 5.dp
 
 @Composable
 internal fun CalendarLayout(
     uiState: CalendarLayoutUiState,
+    resizeHandle: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
     state: CalendarState = rememberCalendarState(),
     clock: Clock = LocalClock.current,
@@ -177,30 +185,20 @@ internal fun CalendarLayout(
 
     Surface(modifier = modifier) {
         Column {
-            if (uiState.allDayEvents.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(4.dp))
-                for (event in uiState.allDayEvents) {
-                    AllDayCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                horizontal = 8.dp,
-                                vertical = 4.dp,
-                            ),
-                        event = event,
-                        onClick = {
-                            dialogInfoState.value = event
-                        },
-                    )
-                }
-                Spacer(modifier = Modifier.height(4.dp))
+            if (uiState.allDayEvents.isNotEmpty() || resizeHandle != null) {
+                AllDayHeader(
+                    events = uiState.allDayEvents,
+                    resizeHandle = resizeHandle,
+                    onClickEvent = { event -> dialogInfoState.value = event },
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 HorizontalDivider()
             }
             Layout(
                 modifier = Modifier.verticalScroll(state.scrollState),
                 content = {
-                    (0 until 24).map {
-                        Text("${it.toString().padStart(2, '0')}:00")
+                    HourLabels.forEach { label ->
+                        Text(label)
                     }
                     (0 until 24).map {
                         HorizontalDivider()
@@ -238,6 +236,62 @@ internal fun CalendarLayout(
                 },
             )
         }
+    }
+}
+
+@Composable
+private fun AllDayHeader(
+    events: List<CalendarLayoutUiState.Event.AllDay>,
+    resizeHandle: (@Composable () -> Unit)?,
+    onClickEvent: (CalendarLayoutUiState.Event.AllDay) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val hourLabelWidth = measureHourLabelWidth()
+    Box(
+        modifier = modifier.heightIn(min = if (resizeHandle != null) ResizeHandleMinHeight else 0.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = hourLabelWidth)
+                .padding(vertical = 4.dp),
+        ) {
+            for (event in events) {
+                AllDayCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            horizontal = 1.dp,
+                            vertical = 4.dp,
+                        ),
+                    event = event,
+                    onClick = { onClickEvent(event) },
+                )
+            }
+        }
+        if (resizeHandle != null) {
+            Box(modifier = Modifier.matchParentSize()) {
+                Box(
+                    modifier = Modifier
+                        .width(hourLabelWidth)
+                        .fillMaxHeight(),
+                ) {
+                    resizeHandle()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun measureHourLabelWidth(): Dp {
+    val textMeasurer = rememberTextMeasurer(cacheSize = 0)
+    val textStyle = LocalTextStyle.current
+    val density = LocalDensity.current
+    return remember(textMeasurer, textStyle, density) {
+        val maxWidth = HourLabels.maxOf { label -> textMeasurer.measure(text = label, style = textStyle).size.width }
+        with(density) { maxWidth.toDp() }
     }
 }
 
@@ -754,6 +808,7 @@ private fun Preview() {
     MaterialTheme {
         CalendarLayout(
             uiState = previewCalendarLayoutUiState,
+            resizeHandle = null,
             clock = previewCalendarLayoutClock,
         )
     }
