@@ -59,6 +59,7 @@ class AlertManagerAlertKeyTest {
             hasAlarm = true,
             startTime = startTime,
             endTime = startTime.plusSeconds(600),
+            isOutOfOffice = false,
         )
     }
 }

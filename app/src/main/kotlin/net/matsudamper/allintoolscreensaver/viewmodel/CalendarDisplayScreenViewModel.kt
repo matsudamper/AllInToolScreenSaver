@@ -96,6 +96,7 @@ class CalendarDisplayScreenViewModel(
                     uiState.copy(
                         calendarUiState = CalendarLayoutUiState(
                             events = viewModelState.events.filterIsInstance<CalendarRepository.CalendarEvent.Time>()
+                                .filterNot { event -> event.isDisplayedAsAllDay(viewModelState.displayDate) }
                                 .map { event ->
                                     CalendarLayoutUiState.Event.Time(
                                         startTime = event.startTime.toLocalTimeWithin(viewModelState.displayDate),
@@ -118,7 +119,7 @@ class CalendarDisplayScreenViewModel(
                                         },
                                     )
                                 },
-                            allDayEvents = viewModelState.events.filterIsInstance<CalendarRepository.CalendarEvent.AllDay>()
+                            allDayEvents = viewModelState.events.filter { event -> event.isDisplayedAsAllDay(viewModelState.displayDate) }
                                 .map { event ->
                                     CalendarLayoutUiState.Event.AllDay(
                                         title = event.title,
@@ -148,6 +149,13 @@ class CalendarDisplayScreenViewModel(
                 }
         }
     }.asStateFlow()
+
+    private fun CalendarRepository.CalendarEvent.isDisplayedAsAllDay(date: LocalDate): Boolean {
+        return when (this) {
+            is CalendarRepository.CalendarEvent.AllDay -> true
+            is CalendarRepository.CalendarEvent.Time -> isOutOfOffice && coversWholeDay(date, ZoneId.systemDefault())
+        }
+    }
 
     private fun Instant.toLocalTimeWithin(date: LocalDate): LocalTime {
         val dateTime = LocalDateTime.ofInstant(this, ZoneId.systemDefault())
