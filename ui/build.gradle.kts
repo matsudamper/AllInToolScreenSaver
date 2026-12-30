@@ -6,7 +6,8 @@ plugins {
 
 android {
     namespace = "net.matsudamper.allintoolscreensaver.ui"
-    compileSdkVersion("android-37.0")
+    compileSdk = libs.versions.androidCompileSdk.get().toInt()
+    compileSdkMinor = libs.versions.androidCompileSdkMinor.get().toInt()
 
     defaultConfig {
         minSdk = 35
@@ -35,6 +36,7 @@ dependencies {
     implementation(libs.androidxMaterial3)
     implementation(libs.androidxMaterialIconsExtended)
     implementation(libs.androidxFoundationPager)
+    implementation(libs.androidxActivityCompose)
     implementation(libs.androidxLifecycleViewmodelCompose)
     implementation(libs.androidxLifecycleRuntimeCompose)
     implementation(libs.androidxNavigation3Ui)

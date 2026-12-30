@@ -7,6 +7,7 @@ import net.matsudamper.allintoolscreensaver.feature.InMemoryCache
 import net.matsudamper.allintoolscreensaver.feature.alert.AlertManager
 import net.matsudamper.allintoolscreensaver.feature.calendar.CalendarRepository
 import net.matsudamper.allintoolscreensaver.feature.calendar.CalendarRepositoryImpl
+import net.matsudamper.allintoolscreensaver.feature.imageposition.AnimeFaceModelRepository
 import net.matsudamper.allintoolscreensaver.feature.notification.NotificationRepository
 import net.matsudamper.allintoolscreensaver.feature.setting.SettingsRepository
 import net.matsudamper.allintoolscreensaver.feature.setting.SettingsRepositoryImpl
@@ -36,6 +37,7 @@ class MyApp : Application() {
                             clock = get(),
                         )
                     }
+                    single<AnimeFaceModelRepository> { AnimeFaceModelRepository(get()) }
                     single<InMemoryCache> { InMemoryCache() }
                     viewModel {
                         CalendarDisplayScreenViewModel(

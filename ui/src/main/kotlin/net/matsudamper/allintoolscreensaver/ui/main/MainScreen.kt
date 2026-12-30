@@ -50,6 +50,7 @@ fun MainScreen(
     onAlertCalendarSelect: () -> Unit,
     onCalendarPreview: () -> Unit,
     onSlideShowPreview: () -> Unit,
+    onFaceDetectionModel: () -> Unit,
     onNotificationPreview: () -> Unit,
     onOpenDreamSettings: () -> Unit,
     onRequestOverlayPermission: () -> Unit,
@@ -92,6 +93,7 @@ fun MainScreen(
                     onClickSelection = onDirectorySelect,
                     onImageSwitchIntervalChange = onImageSwitchIntervalChange,
                     onSlideShowPreview = onSlideShowPreview,
+                    onFaceDetectionModel = onFaceDetectionModel,
                 )
             }
 
@@ -133,6 +135,32 @@ fun MainScreen(
                                 Text(
                                     textAlign = TextAlign.Center,
                                     text = "端末のスクリーンセーバー設定を開く",
+                                    style = MaterialTheme.typography.titleMedium,
+                                )
+                            }
+                        },
+                    ),
+                )
+            }
+
+            item {
+                Section(
+                    modifier = Modifier.fillMaxWidth(),
+                    title = "リリース",
+                    contents = listOf(
+                        { contentPadding ->
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clickable {
+                                        uiState.listener.onOpenReleases()
+                                    }
+                                    .padding(contentPadding),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                Text(
+                                    textAlign = TextAlign.Center,
+                                    text = "GitHub Releases を開く",
                                     style = MaterialTheme.typography.titleMedium,
                                 )
                             }
@@ -229,6 +257,7 @@ private fun ScreenSaverSection(
     onClickSelection: () -> Unit,
     onImageSwitchIntervalChange: (Int) -> Unit,
     onSlideShowPreview: () -> Unit,
+    onFaceDetectionModel: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Section(
@@ -285,6 +314,26 @@ private fun ScreenSaverSection(
                     text = "プレビュー",
                     style = MaterialTheme.typography.titleMedium,
                 )
+            },
+            { paddingValues ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clickable {
+                            onFaceDetectionModel()
+                        }
+                        .padding(paddingValues),
+                ) {
+                    Text(
+                        text = "顔検出モデル",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "モデルの選択と検出結果のプレビュー",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
             },
         ),
     )
@@ -549,10 +598,12 @@ private fun Preview() {
                     override fun onImageSwitchIntervalChanged(seconds: Int) = Unit
                     override fun onNotificationDisplayDurationChanged(duration: kotlin.time.Duration) = Unit
                     override fun onOpenDreamSettings() = Unit
+                    override fun onOpenReleases() = Unit
                     override fun onNavigateToCalendarSelection() = Unit
                     override fun onNavigateToAlertCalendarSelection() = Unit
                     override fun onNavigateToCalendarDisplay() = Unit
                     override fun onNavigateToSlideShowPreview() = Unit
+                    override fun onNavigateToFaceDetectionModel() = Unit
                     override fun onNavigateToNotificationPreview() = Unit
                     override fun onRequestOverlayPermission() = Unit
                     override fun updatePermissions(calendar: Boolean?, overlay: Boolean?) = Unit
@@ -566,6 +617,7 @@ private fun Preview() {
             onAlertCalendarSelect = {},
             onCalendarPreview = {},
             onSlideShowPreview = {},
+            onFaceDetectionModel = {},
             onNotificationPreview = {},
             onOpenDreamSettings = {},
             onRequestOverlayPermission = {},

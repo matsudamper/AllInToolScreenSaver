@@ -6,9 +6,14 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization") version "2.5.0"
 }
 
+val ciDebugKeystorePath = System.getenv("DEBUG_KEYSTORE_PATH")
+val ciDebugKeystoreFile = ciDebugKeystorePath?.let { file(it) }
+val useCiDebugKeystore = ciDebugKeystoreFile != null && ciDebugKeystoreFile.exists()
+
 android {
     namespace = "net.matsudamper.allintoolscreensaver"
-    compileSdkVersion("android-37.0")
+    compileSdk = libs.versions.androidCompileSdk.get().toInt()
+    compileSdkMinor = libs.versions.androidCompileSdkMinor.get().toInt()
 
     defaultConfig {
         applicationId = "net.matsudamper.allintoolscreensaver"
@@ -20,13 +25,33 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (useCiDebugKeystore) {
+            create("debugCi") {
+                storeFile = ciDebugKeystoreFile
+                storePassword = System.getenv("DEBUG_KEYSTORE_PASSWORD") ?: "android"
+                keyAlias = System.getenv("DEBUG_KEY_ALIAS") ?: "androiddebugkey"
+                keyPassword = System.getenv("DEBUG_KEY_PASSWORD") ?: "android"
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            if (useCiDebugKeystore) {
+                signingConfig = signingConfigs.getByName("debugCi")
+            }
+        }
+
         release {
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+            if (useCiDebugKeystore) {
+                signingConfig = signingConfigs.getByName("debugCi")
+            }
         }
     }
     compileOptions {
@@ -116,6 +141,7 @@ dependencies {
     implementation(libs.androidxMaterial3AdaptiveNavigation3)
 
     implementation(libs.mlkitFaceDetection)
+    implementation(libs.onnxruntimeAndroid)
 
     testImplementation(libs.junit4)
 
