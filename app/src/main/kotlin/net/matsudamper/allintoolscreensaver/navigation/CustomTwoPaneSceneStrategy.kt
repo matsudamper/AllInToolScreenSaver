@@ -23,12 +23,11 @@ class CustomTwoPaneSceneStrategy<T : Any>(
         val isExtended = windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
         return if (isExtended) {
             val extendPane = entries.lastOrNull { it.metadata.containsKey(KEY_EXTEND_PANE) }
-            val previousEntries = entries.filterNot { it.metadata.containsKey(KEY_EXTEND_PANE) }
-            val mainPane = previousEntries.last()
+            val mainPane = entries.last { !it.metadata.containsKey(KEY_EXTEND_PANE) }
 
             TwoPaneScene(
                 key = listOf(mainPane.contentKey, extendPane?.contentKey),
-                previousEntries = previousEntries.dropLast(1),
+                previousEntries = entries.dropLast(1),
                 firstEntry = mainPane,
                 secondEntry = extendPane,
             )

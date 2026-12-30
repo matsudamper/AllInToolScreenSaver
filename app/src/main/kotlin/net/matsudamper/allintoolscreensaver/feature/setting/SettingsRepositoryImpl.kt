@@ -14,7 +14,9 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import com.google.protobuf.InvalidProtocolBufferException
+import net.matsudamper.allintoolscreensaver.FaceDetectionModelSetting
 import net.matsudamper.allintoolscreensaver.Settings
+import net.matsudamper.allintoolscreensaver.feature.imageposition.FaceDetectionModel
 
 interface SettingsRepository {
     val settingsFlow: Flow<Settings>
@@ -29,6 +31,8 @@ interface SettingsRepository {
     fun getAlertCalendarIdsFlow(): Flow<List<Long>>
     suspend fun saveNotificationDisplayDuration(duration: Duration)
     fun getNotificationDisplayDurationFlow(): Flow<Duration>
+    suspend fun saveFaceDetectionModel(model: FaceDetectionModel)
+    fun getFaceDetectionModelFlow(): Flow<FaceDetectionModel>
 }
 
 object SettingsSerializer : Serializer<Settings> {
@@ -130,6 +134,33 @@ class SettingsRepositoryImpl(private val context: Context) : SettingsRepository 
             0L -> 5.seconds
             Long.MAX_VALUE -> Duration.INFINITE
             else -> settings.notificationDisplayDurationMillis.milliseconds
+        }
+    }
+
+    override suspend fun saveFaceDetectionModel(model: FaceDetectionModel) {
+        dataStore.updateData { currentSettings ->
+            currentSettings.toBuilder()
+                .setFaceDetectionModel(
+                    when (model) {
+                        FaceDetectionModel.None -> FaceDetectionModelSetting.FACE_DETECTION_MODEL_SETTING_NONE
+                        FaceDetectionModel.MlKit -> FaceDetectionModelSetting.FACE_DETECTION_MODEL_SETTING_ML_KIT
+                        FaceDetectionModel.AnimeFace -> FaceDetectionModelSetting.FACE_DETECTION_MODEL_SETTING_ANIME_FACE
+                    },
+                )
+                .build()
+        }
+    }
+
+    override fun getFaceDetectionModelFlow(): Flow<FaceDetectionModel> = dataStore.data.map { settings ->
+        when (settings.faceDetectionModel) {
+            FaceDetectionModelSetting.FACE_DETECTION_MODEL_SETTING_NONE -> FaceDetectionModel.None
+
+            FaceDetectionModelSetting.FACE_DETECTION_MODEL_SETTING_ANIME_FACE -> FaceDetectionModel.AnimeFace
+
+            FaceDetectionModelSetting.FACE_DETECTION_MODEL_SETTING_ML_KIT,
+            FaceDetectionModelSetting.UNRECOGNIZED,
+            null,
+            -> FaceDetectionModel.MlKit
         }
     }
 }

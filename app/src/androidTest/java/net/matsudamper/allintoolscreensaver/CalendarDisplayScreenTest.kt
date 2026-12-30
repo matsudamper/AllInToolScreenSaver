@@ -93,6 +93,7 @@ class CalendarDisplayScreenTest {
             color = Color.Red.hashCode(),
             startTime = startTime.atZone(ZoneId.systemDefault()).toInstant(),
             endTime = endTime.atZone(ZoneId.systemDefault()).toInstant(),
+            isOutOfOffice = false,
             attendeeStatus = AttendeeStatus.ACCEPTED,
             hasAlarm = true,
         )
@@ -105,6 +106,7 @@ class CalendarDisplayScreenTest {
             color = Color.Blue.hashCode(),
             startTime = startTime.plusMinutes(30).atZone(ZoneId.systemDefault()).toInstant(),
             endTime = endTime.plusMinutes(30).atZone(ZoneId.systemDefault()).toInstant(),
+            isOutOfOffice = false,
             attendeeStatus = AttendeeStatus.ACCEPTED,
             hasAlarm = true,
         )

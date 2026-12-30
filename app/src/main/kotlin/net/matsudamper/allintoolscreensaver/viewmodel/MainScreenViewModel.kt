@@ -71,6 +71,14 @@ class MainScreenViewModel(
             }
         }
 
+        override fun onNavigateToFaceDetectionModel() {
+            viewModelScope.launch {
+                eventSender.send {
+                    it.onNavigateToFaceDetectionModel()
+                }
+            }
+        }
+
         override fun onNavigateToNotificationPreview() {
             viewModelScope.launch {
                 eventSender.send {
@@ -119,6 +127,14 @@ class MainScreenViewModel(
             viewModelScope.launch {
                 eventSender.send {
                     it.onOpenDreamSettings()
+                }
+            }
+        }
+
+        override fun onOpenReleases() {
+            viewModelScope.launch {
+                eventSender.send {
+                    it.onOpenReleases()
                 }
             }
         }
@@ -357,11 +373,13 @@ class MainScreenViewModel(
     interface Listener {
         fun onDirectorySelected(uri: Uri)
         fun onOpenDreamSettings()
+        fun onOpenReleases()
         fun checkCalendarPermission(): Boolean
         suspend fun loadAvailableCalendars(): List<CalendarRepository.CalendarInfo>
         fun onNavigateToCalendarSelection()
         fun onNavigateToCalendarDisplay()
         fun onNavigateToSlideShowPreview()
+        fun onNavigateToFaceDetectionModel()
         fun onNavigateToNotificationPreview()
         fun onNavigateToAlertCalendarSelection()
         fun checkOverlayPermission(): Boolean

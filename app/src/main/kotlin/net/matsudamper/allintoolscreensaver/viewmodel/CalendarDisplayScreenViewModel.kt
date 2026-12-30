@@ -50,6 +50,7 @@ class CalendarDisplayScreenViewModel(
     private val viewModelStateFlow = MutableStateFlow(
         ViewModelState(
             lastInteractionTime = Instant.now(clock),
+            displayDate = LocalDate.now(clock),
         ),
     )
 
@@ -95,10 +96,11 @@ class CalendarDisplayScreenViewModel(
                     uiState.copy(
                         calendarUiState = CalendarLayoutUiState(
                             events = viewModelState.events.filterIsInstance<CalendarRepository.CalendarEvent.Time>()
+                                .filterNot { event -> event.isDisplayedAsAllDay(viewModelState.displayDate) }
                                 .map { event ->
                                     CalendarLayoutUiState.Event.Time(
-                                        startTime = LocalTime.ofInstant(event.startTime, ZoneId.systemDefault()),
-                                        endTime = LocalTime.ofInstant(event.endTime, ZoneId.systemDefault()),
+                                        startTime = event.startTime.toLocalTimeWithin(viewModelState.displayDate),
+                                        endTime = event.endTime.toLocalTimeWithin(viewModelState.displayDate),
                                         title = event.title,
                                         displayTime = createDisplayTime(event.startTime, event.endTime),
                                         color = Color(event.color),
@@ -117,7 +119,7 @@ class CalendarDisplayScreenViewModel(
                                         },
                                     )
                                 },
-                            allDayEvents = viewModelState.events.filterIsInstance<CalendarRepository.CalendarEvent.AllDay>()
+                            allDayEvents = viewModelState.events.filter { event -> event.isDisplayedAsAllDay(viewModelState.displayDate) }
                                 .map { event ->
                                     CalendarLayoutUiState.Event.AllDay(
                                         title = event.title,
@@ -148,6 +150,22 @@ class CalendarDisplayScreenViewModel(
         }
     }.asStateFlow()
 
+    private fun CalendarRepository.CalendarEvent.isDisplayedAsAllDay(date: LocalDate): Boolean {
+        return when (this) {
+            is CalendarRepository.CalendarEvent.AllDay -> true
+            is CalendarRepository.CalendarEvent.Time -> isOutOfOffice && coversWholeDay(date, ZoneId.systemDefault())
+        }
+    }
+
+    private fun Instant.toLocalTimeWithin(date: LocalDate): LocalTime {
+        val dateTime = LocalDateTime.ofInstant(this, ZoneId.systemDefault())
+        return when {
+            dateTime.toLocalDate() < date -> LocalTime.MIN
+            dateTime.toLocalDate() > date -> LocalTime.MAX
+            else -> dateTime.toLocalTime()
+        }
+    }
+
     private fun createDisplayTime(start: Instant, end: Instant): String {
         val startTime = LocalTime.ofInstant(start, ZoneId.systemDefault())
         val endTime = LocalTime.ofInstant(end, ZoneId.systemDefault())
@@ -168,6 +186,7 @@ class CalendarDisplayScreenViewModel(
                 viewModelStateFlow.update { state ->
                     state.copy(
                         events = events,
+                        displayDate = today,
                     )
                 }
             }
@@ -230,6 +249,7 @@ class CalendarDisplayScreenViewModel(
     private data class ViewModelState(
         val events: List<CalendarRepository.CalendarEvent> = listOf(),
         val lastInteractionTime: Instant,
+        val displayDate: LocalDate,
         val alertEnabled: Boolean = false,
         val alertCalendarIds: List<Long> = listOf(),
     )
