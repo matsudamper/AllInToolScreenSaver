@@ -35,7 +35,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import net.matsudamper.allintoolscreensaver.feature.calendar.AttendeeStatus
-import net.matsudamper.allintoolscreensaver.feature.calendar.CalendarEventTypeLogger
 import net.matsudamper.allintoolscreensaver.feature.calendar.CalendarRepository
 import net.matsudamper.allintoolscreensaver.feature.setting.SettingsRepository
 import net.matsudamper.allintoolscreensaver.ui.calendar.CalendarDisplayScreenUiState
@@ -48,7 +47,6 @@ class CalendarDisplayScreenViewModel(
     private val clock: Clock,
 ) : AndroidViewModel(application) {
     private val context get() = application.applicationContext
-    private val calendarEventTypeLogger = CalendarEventTypeLogger(application.applicationContext)
     private val viewModelStateFlow = MutableStateFlow(
         ViewModelState(
             lastInteractionTime = Instant.now(clock),
@@ -183,11 +181,6 @@ class CalendarDisplayScreenViewModel(
                         displayDate = today,
                     )
                 }
-                calendarEventTypeLogger.log(
-                    calendarIds = selectedCalendarIds,
-                    startTime = startOfDay,
-                    endTime = endOfDay,
-                )
             }
         }
     }
