@@ -4,6 +4,7 @@ import android.content.ContentUris
 import android.content.Context
 import android.database.Cursor
 import android.provider.CalendarContract
+import android.util.Log
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -46,7 +47,14 @@ interface CalendarRepository {
             override val hasAlarm: Boolean,
             val startTime: Instant,
             val endTime: Instant,
-        ) : CalendarEvent
+            val isOutOfOffice: Boolean,
+        ) : CalendarEvent {
+            fun coversWholeDay(date: LocalDate, zoneId: ZoneId): Boolean {
+                val startOfDay = date.atStartOfDay(zoneId).toInstant()
+                val startOfNextDay = date.plusDays(1).atStartOfDay(zoneId).toInstant()
+                return startTime <= startOfDay && endTime >= startOfNextDay
+            }
+        }
 
         data class AllDay(
             override val id: Long,
@@ -114,6 +122,7 @@ class CalendarRepositoryImpl(private val context: Context) : CalendarRepository 
 
             val projection = arrayOf(
                 CalendarContract.Instances._ID,
+                CalendarContract.Instances.EVENT_ID,
                 CalendarContract.Instances.TITLE,
                 CalendarContract.Instances.DESCRIPTION,
                 CalendarContract.Instances.BEGIN,
@@ -155,6 +164,7 @@ class CalendarRepositoryImpl(private val context: Context) : CalendarRepository 
                 startTime = startTime,
                 endTime = endTime,
                 allDayStartUTC = minDayStartUTC,
+                outOfOfficeEventIds = getOutOfOfficeEventIds(),
             )
         }
     }
@@ -164,6 +174,7 @@ class CalendarRepositoryImpl(private val context: Context) : CalendarRepository 
         startTime: Instant,
         endTime: Instant,
         allDayStartUTC: Instant,
+        outOfOfficeEventIds: Set<Long>,
     ): MutableList<CalendarRepository.CalendarEvent> {
         val events = mutableListOf<CalendarRepository.CalendarEvent>()
         cursor.use { c ->
@@ -229,6 +240,7 @@ class CalendarRepositoryImpl(private val context: Context) : CalendarRepository 
                             description = description,
                             startTime = eventStartTime,
                             endTime = eventEndTime,
+                            isOutOfOffice = c.getLong(c.getColumnIndexOrThrow(CalendarContract.Instances.EVENT_ID)) in outOfOfficeEventIds,
                             color = color,
                             attendeeStatus = attendeeStatus,
                             hasAlarm = hasAlarm,
@@ -240,6 +252,26 @@ class CalendarRepositoryImpl(private val context: Context) : CalendarRepository 
         return events
     }
 
+    private fun getOutOfOfficeEventIds(): Set<Long> {
+        return runCatching {
+            context.contentResolver.query(
+                CalendarContract.ExtendedProperties.CONTENT_URI,
+                arrayOf(CalendarContract.ExtendedProperties.EVENT_ID),
+                "${CalendarContract.ExtendedProperties.NAME} = ? AND ${CalendarContract.ExtendedProperties.VALUE} = ?",
+                arrayOf(GOOGLE_CALENDAR_EVENT_TYPE_PROPERTY, GOOGLE_CALENDAR_OUT_OF_OFFICE_TYPE),
+                null,
+            )?.use { c ->
+                buildSet {
+                    while (c.moveToNext()) {
+                        add(c.getLong(c.getColumnIndexOrThrow(CalendarContract.ExtendedProperties.EVENT_ID)))
+                    }
+                }
+            }
+        }.onFailure { exception ->
+            Log.w(TAG, "不在の予定を取得できませんでした", exception)
+        }.getOrNull().orEmpty()
+    }
+
     private fun isTimeEventInRange(
         eventStartTime: Instant,
         eventEndTime: Instant,
@@ -249,5 +281,15 @@ class CalendarRepositoryImpl(private val context: Context) : CalendarRepository 
         val startsInRange = eventStartTime >= startTime && eventStartTime < endTime
         val continuesIntoRange = eventStartTime < startTime && eventEndTime > startTime
         return startsInRange || continuesIntoRange
+    }
+
+    companion object {
+        private const val TAG = "CalendarRepository"
+
+        /**
+         * Googleカレンダーの同期が書き込む非公式の項目で、CalendarContractには予定の種別を表す公開列がない。
+         */
+        private const val GOOGLE_CALENDAR_EVENT_TYPE_PROPERTY = "shared:calendarProviderEventType"
+        private const val GOOGLE_CALENDAR_OUT_OF_OFFICE_TYPE = "USER_STATUS_OOO"
     }
 }
