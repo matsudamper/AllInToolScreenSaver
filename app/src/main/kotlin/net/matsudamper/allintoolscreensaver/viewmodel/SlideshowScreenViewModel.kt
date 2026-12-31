@@ -28,6 +28,8 @@ import net.matsudamper.allintoolscreensaver.feature.imageposition.FaceDetectionM
 import net.matsudamper.allintoolscreensaver.feature.imageposition.ImagePositionInspector
 import net.matsudamper.allintoolscreensaver.feature.imageposition.NormalizedRect
 import net.matsudamper.allintoolscreensaver.feature.setting.SettingsRepository
+import net.matsudamper.allintoolscreensaver.feature.slideshow.ImageOrientationReader
+import net.matsudamper.allintoolscreensaver.feature.slideshow.SlideshowPages
 import net.matsudamper.allintoolscreensaver.ui.slideshow.PagerItem
 import net.matsudamper.allintoolscreensaver.ui.slideshow.SlideshowUiState
 
@@ -38,15 +40,15 @@ class SlideshowScreenViewModel(
     private val clock: Clock,
     private val animeFaceModelRepository: AnimeFaceModelRepository,
     private val imagePositionInspector: ImagePositionInspector,
+    private val imageOrientationReader: ImageOrientationReader,
 ) : ViewModel() {
     private val viewModelStateFlow = MutableStateFlow(
         run {
             val imageInfo = inMemoryCache.imageInfo
             if (imageInfo != null) {
                 ViewModelState(
-                    images = imageInfo.imageUris,
-                    imagesShuffledIndex = imageInfo.imagesShuffledIndex,
-                    currentIndex = imageInfo.currentIndex,
+                    shuffledImages = imageInfo.shuffledImageUris,
+                    pages = SlideshowPages(imageInfo.shuffledImageUris),
                     imagesLastUpdate = Instant.now(clock),
                     isLoading = false,
                 )
@@ -68,6 +70,10 @@ class SlideshowScreenViewModel(
                 moveByOffset(offset)
             }
         }
+
+        override fun onDisplayWidthRatioChanged(ratio: Float) {
+            viewModelStateFlow.update { it.copy(pairsPortrait = ratio > 0.5f) }
+        }
     }
 
     val uiState: StateFlow<SlideshowUiState> = MutableStateFlow(
@@ -84,11 +90,7 @@ class SlideshowScreenViewModel(
             viewModelStateFlow.collectLatest { viewModelState ->
                 uiStateFlow.update { uiState ->
                     uiState.copy(
-                        imageUri = if (viewModelState.images.isEmpty()) {
-                            null
-                        } else {
-                            viewModelState.getPagerImage(viewModelState.currentIndex)
-                        },
+                        imageUri = viewModelState.pages.getImages(viewModelState.currentPage).firstOrNull(),
                         isLoading = viewModelState.isLoading,
                         pagerItems = createPagerItems(viewModelState),
                         imageSwitchIntervalSeconds = viewModelState.imageSwitchIntervalSeconds
@@ -96,6 +98,15 @@ class SlideshowScreenViewModel(
                     )
                 }
             }
+        }
+        viewModelScope.launch {
+            viewModelStateFlow
+                .distinctUntilChanged { old, new ->
+                    old.pages === new.pages &&
+                        old.currentPage == new.currentPage &&
+                        old.pairsPortrait == new.pairsPortrait
+                }
+                .collectLatest { viewModelState -> addMissingPage(viewModelState) }
         }
         viewModelScope.launch {
             settingsRepositor.getImageSwitchIntervalSecondsFlow().collectLatest { intervalSeconds ->
@@ -124,31 +135,47 @@ class SlideshowScreenViewModel(
     }.asStateFlow()
 
     private fun createPagerItems(viewModelState: ViewModelState): List<PagerItem> {
-        if (viewModelState.images.isEmpty()) {
+        if (viewModelState.shuffledImages.isEmpty()) {
             return listOf(
-                PagerItem(id = "left2", imageUri = null, alignmentProvider = FaceAlignmentProvider(listOf())),
-                PagerItem(id = "left1", imageUri = null, alignmentProvider = FaceAlignmentProvider(listOf())),
-                PagerItem(id = "center", imageUri = null, alignmentProvider = FaceAlignmentProvider(listOf())),
-                PagerItem(id = "right1", imageUri = null, alignmentProvider = FaceAlignmentProvider(listOf())),
-                PagerItem(id = "right2", imageUri = null, alignmentProvider = FaceAlignmentProvider(listOf())),
+                PagerItem(id = "left2", images = listOf()),
+                PagerItem(id = "left1", images = listOf()),
+                PagerItem(id = "center", images = listOf()),
+                PagerItem(id = "right1", images = listOf()),
+                PagerItem(id = "right2", images = listOf()),
             )
         }
 
-        val indexedUris = (-2..2).map { offset ->
-            val index = viewModelState.currentIndex + offset
-            index to viewModelState.getPagerImage(index)
+        val indexedUris = (-SlideshowPages.PRELOAD_PAGE_COUNT..SlideshowPages.PRELOAD_PAGE_COUNT).map { offset ->
+            val index = viewModelState.currentPage + offset
+            index to viewModelState.pages.getImages(index)
         }
 
-        requestFaceDetection(indexedUris.map { (_, uri) -> uri })
+        requestFaceDetection(indexedUris.flatMap { (_, uris) -> uris })
 
-        return indexedUris.map { (index, uri) ->
+        return indexedUris.map { (index, uris) ->
             PagerItem(
                 id = index.toString(),
-                imageUri = uri,
-                alignmentProvider = FaceAlignmentProvider(
-                    faces = viewModelState.detectedFacesCache[uri].orEmpty(),
-                ),
+                images = uris.map { uri ->
+                    PagerItem.Image(
+                        uri = uri,
+                        alignmentProvider = FaceAlignmentProvider(
+                            faces = viewModelState.detectedFacesCache[uri].orEmpty(),
+                        ),
+                    )
+                },
             )
+        }
+    }
+
+    private suspend fun addMissingPage(viewModelState: ViewModelState) {
+        val pairsPortrait = viewModelState.pairsPortrait ?: return
+        val newPages = viewModelState.pages.addMissingPage(
+            currentPage = viewModelState.currentPage,
+            pairsPortrait = pairsPortrait,
+            isPortrait = { uri -> imageOrientationReader.isPortrait(uri) },
+        )
+        viewModelStateFlow.update {
+            if (it.pages === viewModelState.pages) it.copy(pages = newPages) else it
         }
     }
 
@@ -182,7 +209,7 @@ class SlideshowScreenViewModel(
 
     private fun moveByOffset(offset: Int) {
         viewModelStateFlow.update { viewModelState ->
-            viewModelState.copy(currentIndex = viewModelState.currentIndex + offset)
+            viewModelState.copy(currentPage = viewModelState.currentPage + offset)
         }
     }
 
@@ -196,7 +223,7 @@ class SlideshowScreenViewModel(
         }
 
         // 1000枚以上の場合は負荷を軽減する為に更新頻度を設定
-        if (viewModelStateFlow.value.images.size > 1000 &&
+        if (viewModelStateFlow.value.shuffledImages.size > 1000 &&
             viewModelStateFlow.value.imagesLastUpdate
                 .plusMillis(1.hours.inWholeMilliseconds)
                 .isAfter(Instant.now(clock))
@@ -212,19 +239,18 @@ class SlideshowScreenViewModel(
             return
         }
 
-        if (viewModelStateFlow.value.images.isEmpty()) {
+        if (viewModelStateFlow.value.shuffledImages.isEmpty()) {
             val firstSize = 10
-            val firstImagesShuffledIndex = (0 until firstSize).shuffled()
             val uris = buildList {
                 imageManager.getImageUrisFromDirectory(directoryUri).collect { uri ->
                     add(uri)
                     if (size == firstSize) {
-                        val firstList = toList()
+                        val firstList = shuffled()
                         viewModelStateFlow.update { viewModelState ->
                             viewModelState.copy(
-                                images = firstList,
-                                imagesShuffledIndex = firstImagesShuffledIndex,
-                                currentIndex = 0,
+                                shuffledImages = firstList,
+                                pages = SlideshowPages(firstList),
+                                currentPage = 0,
                                 imagesLastUpdate = Instant.now(clock),
                                 isLoading = false,
                             )
@@ -234,27 +260,25 @@ class SlideshowScreenViewModel(
                 }
             }
 
+            val remainingImages = uris.drop(viewModelStateFlow.value.shuffledImages.size).shuffled()
             viewModelStateFlow.update { viewModelState ->
+                val shuffledImages = viewModelState.shuffledImages + remainingImages
                 viewModelState.copy(
-                    images = uris,
-                    imagesShuffledIndex = if (uris.size < firstSize) {
-                        uris.indices.shuffled()
-                    } else {
-                        firstImagesShuffledIndex + (firstSize until uris.size).shuffled()
-                    },
+                    shuffledImages = shuffledImages,
+                    pages = viewModelState.pages.withOrder(shuffledImages),
                     imagesLastUpdate = Instant.now(clock),
                     isLoading = false,
                 )
             }
             updateInMemoryCache()
         } else {
-            val uris = imageManager.getImageUrisFromDirectory(directoryUri).toList()
+            val uris = imageManager.getImageUrisFromDirectory(directoryUri).toList().shuffled()
 
             viewModelStateFlow.update { viewModelState ->
                 viewModelState.copy(
-                    images = uris,
-                    imagesShuffledIndex = uris.indices.shuffled(),
-                    currentIndex = 0,
+                    shuffledImages = uris,
+                    pages = SlideshowPages(uris),
+                    currentPage = 0,
                     imagesLastUpdate = Instant.now(clock),
                     isLoading = false,
                 )
@@ -264,27 +288,26 @@ class SlideshowScreenViewModel(
 
     private fun updateInMemoryCache() {
         val state = viewModelStateFlow.value
+        val currentImage = state.pages.getImages(state.currentPage).firstOrNull()
+        val currentImageIndex = state.shuffledImages.indexOf(currentImage).takeIf { it >= 0 } ?: 0
         inMemoryCache.imageInfo = InMemoryCache.ImageInfo(
-            imageUris = state.images,
-            imagesShuffledIndex = state.imagesShuffledIndex,
-            currentIndex = state.currentIndex,
+            shuffledImageUris = state.shuffledImages.drop(currentImageIndex) +
+                state.shuffledImages.take(currentImageIndex),
         )
     }
 
     data class ViewModelState(
-        val images: List<Uri> = listOf(),
-        val imagesShuffledIndex: List<Int> = listOf(),
-        val currentIndex: Int = 0,
+        val shuffledImages: List<Uri> = listOf(),
+        val pages: SlideshowPages<Uri> = SlideshowPages(listOf()),
+        val currentPage: Int = 0,
+        /** 表示領域の幅が分かるまでは null。組み直しを避けるため、それまでページを組み立てない */
+        val pairsPortrait: Boolean? = null,
         val imagesLastUpdate: Instant = Instant.MIN,
         val isLoading: Boolean = true,
         val imageSwitchIntervalSeconds: Int? = null,
         val faceDetectionModel: FaceDetectionModel? = null,
         val detectedFacesCache: Map<Uri, List<NormalizedRect>> = mapOf(),
-    ) {
-        fun getPagerImage(index: Int): Uri {
-            return images[imagesShuffledIndex[index.mod(imagesShuffledIndex.size)]]
-        }
-    }
+    )
 
     companion object {
         val defaultSlideshowDuration = 30.seconds

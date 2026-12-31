@@ -125,6 +125,7 @@ dependencies {
     implementation(libs.androidxLifecycleRuntimeCompose)
     implementation(libs.androidxActivityCompose)
     implementation(libs.androidxDocumentfile)
+    implementation(libs.androidxExifinterface)
     implementation(libs.androidxLifecycleViewmodelCompose)
     implementation(libs.androidxDatastore)
     implementation(libs.haze)

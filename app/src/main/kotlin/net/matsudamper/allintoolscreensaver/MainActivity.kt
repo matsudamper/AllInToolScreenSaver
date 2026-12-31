@@ -57,6 +57,7 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun AppNavigation() {
         val backStack = rememberNavBackStack(NavKeys.Main)
+        val windowSizeClass = currentWindowAdaptiveInfoV2().windowSizeClass
         Box(
             modifier = Modifier.fillMaxSize(),
         ) {
@@ -68,15 +69,12 @@ class MainActivity : ComponentActivity() {
                         backStack.removeLastOrNull()
                     }
                 },
-                sceneStrategies = run {
-                    val windowSizeClass = currentWindowAdaptiveInfoV2().windowSizeClass
-                    remember(windowSizeClass) {
-                        listOf(
-                            CustomTwoPaneSceneStrategy<NavKey>(
-                                windowSizeClass = windowSizeClass,
-                            ),
-                        )
-                    }
+                sceneStrategies = remember(windowSizeClass) {
+                    listOf(
+                        CustomTwoPaneSceneStrategy<NavKey>(
+                            windowSizeClass = windowSizeClass,
+                        ),
+                    )
                 },
                 entryProvider = entryProvider {
                     entry<NavKeys.Main> {
@@ -133,7 +131,9 @@ class MainActivity : ComponentActivity() {
                     entry<NavKeys.SlideShowPreview>(
                         metadata = CustomTwoPaneSceneStrategy.extendPane(),
                     ) { _ ->
-                        SlideShowScreenAdapter()
+                        SlideShowScreenAdapter(
+                            displayWidthRatio = CustomTwoPaneSceneStrategy.getExtendPaneWidthRatio(windowSizeClass),
+                        )
                     }
                     entry<NavKeys.FaceDetectionModel>(
                         metadata = CustomTwoPaneSceneStrategy.extendPane(),

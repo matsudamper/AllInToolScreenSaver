@@ -20,8 +20,7 @@ class CustomTwoPaneSceneStrategy<T : Any>(
             return null
         }
 
-        val isExtended = windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
-        return if (isExtended) {
+        return if (isExtended(windowSizeClass)) {
             val extendPane = entries.lastOrNull { it.metadata.containsKey(KEY_EXTEND_PANE) }
             val mainPane = entries.last { !it.metadata.containsKey(KEY_EXTEND_PANE) }
 
@@ -40,6 +39,14 @@ class CustomTwoPaneSceneStrategy<T : Any>(
         const val KEY_EXTEND_PANE = "extend_pane"
 
         fun extendPane() = mapOf(KEY_EXTEND_PANE to true)
+
+        fun getExtendPaneWidthRatio(windowSizeClass: WindowSizeClass): Float {
+            return if (isExtended(windowSizeClass)) 0.5f else 1f
+        }
+
+        private fun isExtended(windowSizeClass: WindowSizeClass): Boolean {
+            return windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
+        }
     }
 }
 
