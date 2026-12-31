@@ -11,6 +11,7 @@ message Settings {
   repeated int64 alert_calendar_ids = 5;
   int64 notification_display_duration_millis = 6;
   FaceDetectionModelSetting face_detection_model = 7;
+  float calendar_width_ratio = 8;
 }
 
 enum FaceDetectionModelSetting {

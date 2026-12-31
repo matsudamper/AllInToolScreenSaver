@@ -33,6 +33,8 @@ interface SettingsRepository {
     fun getNotificationDisplayDurationFlow(): Flow<Duration>
     suspend fun saveFaceDetectionModel(model: FaceDetectionModel)
     fun getFaceDetectionModelFlow(): Flow<FaceDetectionModel>
+    suspend fun saveCalendarWidthRatio(ratio: Float)
+    fun getCalendarWidthRatioFlow(): Flow<Float>
 }
 
 object SettingsSerializer : Serializer<Settings> {
@@ -161,6 +163,22 @@ class SettingsRepositoryImpl(private val context: Context) : SettingsRepository 
             FaceDetectionModelSetting.UNRECOGNIZED,
             null,
             -> FaceDetectionModel.MlKit
+        }
+    }
+
+    override suspend fun saveCalendarWidthRatio(ratio: Float) {
+        dataStore.updateData { currentSettings ->
+            currentSettings.toBuilder()
+                .setCalendarWidthRatio(ratio)
+                .build()
+        }
+    }
+
+    override fun getCalendarWidthRatioFlow(): Flow<Float> = dataStore.data.map { settings ->
+        if (settings.calendarWidthRatio == 0f) {
+            0.5f
+        } else {
+            settings.calendarWidthRatio
         }
     }
 }

@@ -25,6 +25,7 @@ import net.matsudamper.allintoolscreensaver.ui.slideshow.SlideShowScreen
 import net.matsudamper.allintoolscreensaver.viewmodel.CalendarDisplayScreenViewModel
 import net.matsudamper.allintoolscreensaver.viewmodel.ClockViewModel
 import net.matsudamper.allintoolscreensaver.viewmodel.EventAlertViewModel
+import net.matsudamper.allintoolscreensaver.viewmodel.ScreenSaverScreenViewModel
 import net.matsudamper.allintoolscreensaver.viewmodel.SlideshowScreenViewModel
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.context.GlobalContext
@@ -34,7 +35,17 @@ fun ScreenSaverScreenAdapter() {
     val hazeState = remember { HazeState() }
     var isDarkBackground by remember { mutableStateOf(false) }
     var slideShowPagerState: PagerState? by remember { mutableStateOf(null) }
+    val screenSaverScreenViewModel = viewModel<ScreenSaverScreenViewModel>(
+        initializer = {
+            val koin = GlobalContext.get()
+            ScreenSaverScreenViewModel(
+                settingsRepository = koin.get(),
+            )
+        },
+    )
+    val screenSaverScreenUiState by screenSaverScreenViewModel.uiState.collectAsState()
     ScreenSaverScreen(
+        uiState = screenSaverScreenUiState,
         slideshowContent = {
             SlideShowScreenAdapter(
                 hazeState = hazeState,
@@ -46,8 +57,9 @@ fun ScreenSaverScreenAdapter() {
         eventAlertContent = {
             EventAlertContentAdapter()
         },
-        calendarContent = {
+        calendarContent = { resizeHandle ->
             CalendarDisplayScreenAdapter(
+                resizeHandle = resizeHandle,
                 contentWindowInsets = WindowInsets(0),
             )
         },
@@ -139,6 +151,7 @@ fun SlideShowScreenAdapter(
 @Composable
 fun CalendarDisplayScreenAdapter(
     contentWindowInsets: WindowInsets,
+    resizeHandle: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
     viewModel: CalendarDisplayScreenViewModel = koinViewModel(),
     clock: Clock = LocalClock.current,
@@ -149,5 +162,6 @@ fun CalendarDisplayScreenAdapter(
         uiState = uiState,
         clock = clock,
         contentWindowInsets = contentWindowInsets,
+        resizeHandle = resizeHandle,
     )
 }

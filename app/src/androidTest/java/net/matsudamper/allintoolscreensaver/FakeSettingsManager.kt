@@ -16,6 +16,7 @@ class FakeSettingsManager : SettingsRepository {
     private val alertEnabledFlow = MutableStateFlow<Boolean>(false)
     private val alertCalendarIdsFlow = MutableStateFlow<List<Long>>(listOf())
     private val notificationDisplayDurationFlow = MutableStateFlow<Duration>(5.seconds)
+    private val calendarWidthRatioFlow = MutableStateFlow(0.5f)
     private var imageDirectoryUri: Uri? = null
 
     override val settingsFlow: Flow<Settings> = MutableStateFlow(Settings.getDefaultInstance())
@@ -74,5 +75,13 @@ class FakeSettingsManager : SettingsRepository {
 
     override fun getFaceDetectionModelFlow(): Flow<FaceDetectionModel> {
         return faceDetectionModelFlow.asStateFlow()
+    }
+
+    override suspend fun saveCalendarWidthRatio(ratio: Float) {
+        calendarWidthRatioFlow.value = ratio
+    }
+
+    override fun getCalendarWidthRatioFlow(): Flow<Float> {
+        return calendarWidthRatioFlow.asStateFlow()
     }
 }
