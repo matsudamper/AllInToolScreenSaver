@@ -6,9 +6,11 @@ import java.util.Random
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import net.matsudamper.allintoolscreensaver.feature.notification.NotificationInfo
@@ -27,21 +29,6 @@ class NotificationViewModel(
 
     init {
         viewModelScope.launch {
-            notificationRepository.notificationFlow.collect { newNotification ->
-                viewModelStateFlow.update { state ->
-                    state.copy(
-                        notifications = state.notifications.plus(
-                            ViewModelState.NotificationItem(
-                                id = Random().nextDouble(),
-                                item = newNotification,
-                            ),
-                        ),
-                    )
-                }
-            }
-        }
-
-        viewModelScope.launch {
             settingsRepository.getNotificationDisplayDurationFlow().collectLatest { duration ->
                 viewModelStateFlow.update { state ->
                     state.copy(displayDuration = duration)
@@ -50,33 +37,50 @@ class NotificationViewModel(
         }
     }
 
-    val uiState: StateFlow<NotificationOverlayUiState> = MutableStateFlow(
-        NotificationOverlayUiState(
+    // 表示されていない間に通知を受け取ると表示済みとして記録されるため、画面が購読している間だけ通知を受け取る
+    val uiState: StateFlow<NotificationOverlayUiState> = channelFlow {
+        launch { collectNotifications() }
+        viewModelStateFlow.collect { viewModelState ->
+            send(
+                NotificationOverlayUiState(
+                    notifications = viewModelState.notifications.map { notification ->
+                        NotificationOverlayUiState.NotificationItem(
+                            id = notification.id.toString(),
+                            title = notification.item.title,
+                            text = notification.item.text,
+                            appName = notification.item.appName,
+                            listener = ItemListener(notification = notification),
+                        )
+                    },
+                    displayDuration = viewModelState.displayDuration,
+                    listener = listener,
+                ),
+            )
+        }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(),
+        initialValue = NotificationOverlayUiState(
             notifications = listOf(),
             displayDuration = 5.seconds,
             listener = listener,
         ),
-    ).also { uiStateFlow ->
-        viewModelScope.launch {
-            viewModelStateFlow.collectLatest { viewModelState ->
-                uiStateFlow.update {
-                    NotificationOverlayUiState(
-                        notifications = viewModelState.notifications.map { notification ->
-                            NotificationOverlayUiState.NotificationItem(
-                                id = notification.id.toString(),
-                                title = notification.item.title,
-                                text = notification.item.text,
-                                appName = notification.item.appName,
-                                listener = ItemListener(notification = notification),
-                            )
-                        },
-                        displayDuration = viewModelState.displayDuration,
-                        listener = listener,
-                    )
-                }
+    )
+
+    private suspend fun collectNotifications() {
+        notificationRepository.notificationFlow.collect { newNotification ->
+            viewModelStateFlow.update { state ->
+                state.copy(
+                    notifications = state.notifications.plus(
+                        ViewModelState.NotificationItem(
+                            id = Random().nextDouble(),
+                            item = newNotification,
+                        ),
+                    ),
+                )
             }
         }
-    }.asStateFlow()
+    }
 
     private inner class ItemListener(
         private val notification: ViewModelState.NotificationItem,
