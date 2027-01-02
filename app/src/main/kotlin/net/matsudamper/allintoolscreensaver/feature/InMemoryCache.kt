@@ -6,8 +6,6 @@ class InMemoryCache {
     var imageInfo: ImageInfo? = null
 
     data class ImageInfo(
-        val imageUris: List<Uri>,
-        val imagesShuffledIndex: List<Int>,
-        val currentIndex: Int,
+        val shuffledImageUris: List<Uri>,
     )
 }

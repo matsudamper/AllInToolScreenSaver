@@ -51,7 +51,7 @@ private val CalendarMinWidth = 160.dp
 @Composable
 fun ScreenSaverScreen(
     uiState: ScreenSaverScreenUiState,
-    slideshowContent: @Composable () -> Unit,
+    slideshowContent: @Composable (displayWidthRatio: Float) -> Unit,
     eventAlertContent: @Composable () -> Unit,
     calendarContent: @Composable (resizeHandle: @Composable () -> Unit) -> Unit,
     clockContent: @Composable () -> Unit,
@@ -93,7 +93,7 @@ fun ScreenSaverScreen(
                 onCalendarWidthRatioChanged = { uiState.listener.onCalendarWidthRatioChanged(it) },
                 calendarContent = calendarContent,
                 modifier = Modifier.fillMaxSize(),
-            ) {
+            ) { mainContentWidthRatio ->
                 Box(
                     modifier = Modifier.drawWithCache {
                         onDrawWithContent {
@@ -104,7 +104,7 @@ fun ScreenSaverScreen(
                         }
                     },
                 ) {
-                    slideshowContent()
+                    slideshowContent(mainContentWidthRatio)
                 }
 
                 Box(
@@ -142,7 +142,7 @@ private fun ResizableCalendarLayout(
     onCalendarWidthRatioChanged: (Float) -> Unit,
     calendarContent: @Composable (resizeHandle: @Composable () -> Unit) -> Unit,
     modifier: Modifier = Modifier,
-    mainContent: @Composable BoxScope.() -> Unit,
+    mainContent: @Composable BoxScope.(widthRatio: Float) -> Unit,
 ) {
     var requestedWidthRatio by remember { mutableFloatStateOf(initialCalendarWidthRatio) }
 
@@ -151,18 +151,20 @@ private fun ResizableCalendarLayout(
         val screenWidthPx = constraints.maxWidth
         val minWidthRatio = (CalendarMinWidth / screenWidth).coerceAtMost(CalendarMaxWidthRatio)
         val widthRatioRange = minWidthRatio..CalendarMaxWidthRatio
+        val calendarWidthRatio = requestedWidthRatio.coerceIn(widthRatioRange)
 
         Row(modifier = Modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
                     .weight(1f),
-                content = mainContent,
-            )
+            ) {
+                mainContent(1f - calendarWidthRatio)
+            }
             Box(
                 modifier = Modifier
                     .fillMaxHeight()
-                    .width(screenWidth * requestedWidthRatio.coerceIn(widthRatioRange)),
+                    .width(screenWidth * calendarWidthRatio),
             ) {
                 calendarContent {
                     CalendarResizeHandle(

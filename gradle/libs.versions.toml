@@ -5,6 +5,7 @@ androidCompileSdkMinor = "2"
 coilCompose = "2.7.0"
 detektVersion = "0.7.0"
 documentfile = "1.1.0"
+exifinterface = "1.4.2"
 datastore = "1.3.0"
 kotlin = "2.5.0"
 coreKtx = "1.20.0"
@@ -45,6 +46,7 @@ androidxCoreKtx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
 junit4 = { group = "junit", name = "junit", version.ref = "junit" }
 androidxDatastore = { module = "androidx.datastore:datastore", version.ref = "datastore" }
 androidxDocumentfile = { module = "androidx.documentfile:documentfile", version.ref = "documentfile" }
+androidxExifinterface = { module = "androidx.exifinterface:exifinterface", version.ref = "exifinterface" }
 coilCompose = { module = "io.coil-kt:coil-compose", version.ref = "coilCompose" }
 androidxJunit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }
 androidxEspressoCore = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espressoCore" }

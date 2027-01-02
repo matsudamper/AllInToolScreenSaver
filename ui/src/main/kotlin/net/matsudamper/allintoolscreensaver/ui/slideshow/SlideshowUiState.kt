@@ -16,14 +16,20 @@ data class SlideshowUiState(
     interface Listener {
         suspend fun onStart()
         fun onPageChanged(newPage: Int)
+        fun onDisplayWidthRatioChanged(ratio: Float)
     }
 }
 
 data class PagerItem(
     val id: String,
-    val imageUri: Uri?,
-    val alignmentProvider: AlignmentProvider,
+    /** 横に並べて表示する。読み込み中は空 */
+    val images: List<Image>,
 ) {
+    data class Image(
+        val uri: Uri,
+        val alignmentProvider: AlignmentProvider,
+    )
+
     /** 画像が表示されるたびに呼ばれ、表示中は同じ結果を使い続ける */
     @Immutable
     interface AlignmentProvider {

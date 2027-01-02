@@ -1,6 +1,8 @@
 package net.matsudamper.allintoolscreensaver.ui.slideshow
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
@@ -11,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -31,12 +34,16 @@ import net.matsudamper.allintoolscreensaver.ui.component.SuspendLifecycleStartEf
 @Composable
 fun SlideShowScreen(
     uiState: SlideshowUiState,
+    displayWidthRatio: Float,
     hazeState: HazeState,
     updatedPagerState: (PagerState) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     SuspendLifecycleStartEffect(uiState.listener) {
         uiState.listener.onStart()
+    }
+    LaunchedEffect(uiState.listener, displayWidthRatio) {
+        uiState.listener.onDisplayWidthRatioChanged(displayWidthRatio)
     }
     if (uiState.pagerItems.isEmpty()) {
         Box(
@@ -106,17 +113,26 @@ fun SlideShowScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 when {
-                    item.imageUri == null -> {
+                    item.images.isEmpty() -> {
                         CircularProgressIndicator(
                             modifier = Modifier.size(48.dp),
                         )
                     }
 
                     else -> {
-                        SlideshowImage(
-                            imageUri = item.imageUri,
-                            alignmentProvider = item.alignmentProvider,
-                        )
+                        Row(modifier = Modifier.fillMaxSize()) {
+                            item.images.forEach { image ->
+                                key(image.uri) {
+                                    SlideshowImage(
+                                        imageUri = image.uri,
+                                        alignmentProvider = image.alignmentProvider,
+                                        modifier = Modifier
+                                            .fillMaxHeight()
+                                            .weight(1f),
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -136,18 +152,17 @@ private fun Preview() {
                 pagerItems = List(5) { index ->
                     PagerItem(
                         id = index.toString(),
-                        imageUri = null,
-                        alignmentProvider = object : PagerItem.AlignmentProvider {
-                            override fun createAlignment() = Alignment.Center
-                        },
+                        images = listOf(),
                     )
                 },
                 imageSwitchIntervalSeconds = 10,
                 listener = object : SlideshowUiState.Listener {
                     override suspend fun onStart() = Unit
                     override fun onPageChanged(newPage: Int) = Unit
+                    override fun onDisplayWidthRatioChanged(ratio: Float) = Unit
                 },
             ),
+            displayWidthRatio = 1f,
             hazeState = remember { HazeState() },
             updatedPagerState = {},
             modifier = Modifier.fillMaxSize(),

@@ -16,6 +16,7 @@ import dev.chrisbanes.haze.HazeState
 import net.matsudamper.allintoolscreensaver.feature.FaceDetectionManager
 import net.matsudamper.allintoolscreensaver.feature.ImageManager
 import net.matsudamper.allintoolscreensaver.feature.imageposition.ImagePositionInspector
+import net.matsudamper.allintoolscreensaver.feature.slideshow.ImageOrientationReader
 import net.matsudamper.allintoolscreensaver.ui.LocalClock
 import net.matsudamper.allintoolscreensaver.ui.alert.ClockContent
 import net.matsudamper.allintoolscreensaver.ui.alert.EventAlertDialog
@@ -46,8 +47,9 @@ fun ScreenSaverScreenAdapter() {
     val screenSaverScreenUiState by screenSaverScreenViewModel.uiState.collectAsState()
     ScreenSaverScreen(
         uiState = screenSaverScreenUiState,
-        slideshowContent = {
+        slideshowContent = { displayWidthRatio ->
             SlideShowScreenAdapter(
+                displayWidthRatio = displayWidthRatio,
                 hazeState = hazeState,
                 updatedPagerState = { pagerState ->
                     slideShowPagerState = pagerState
@@ -118,6 +120,7 @@ private fun ClockAdapter(
 
 @Composable
 fun SlideShowScreenAdapter(
+    displayWidthRatio: Float,
     hazeState: HazeState = remember { HazeState() },
     updatedPagerState: (PagerState) -> Unit = {},
 ) {
@@ -131,6 +134,7 @@ fun SlideShowScreenAdapter(
                 inMemoryCache = koin.get(),
                 clock = koin.get(),
                 animeFaceModelRepository = koin.get(),
+                imageOrientationReader = ImageOrientationReader(context.applicationContext),
                 imagePositionInspector = ImagePositionInspector(
                     context = context.applicationContext,
                     faceDetectionManager = FaceDetectionManager(context.applicationContext),
@@ -141,6 +145,7 @@ fun SlideShowScreenAdapter(
     val slideshowUiState by slideshowScreenViewModel.uiState.collectAsState()
     SlideShowScreen(
         uiState = slideshowUiState,
+        displayWidthRatio = displayWidthRatio,
         hazeState = hazeState,
         updatedPagerState = { pagerState ->
             updatedPagerState(pagerState)
